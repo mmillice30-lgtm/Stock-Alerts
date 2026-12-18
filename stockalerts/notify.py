@@ -94,7 +94,8 @@ def send_call(alert, body: str) -> None:
         payload["from"] = env("BLAND_FROM")
     r = requests.post("https://api.bland.ai/v1/calls", json=payload,
                       headers={"authorization": key}, timeout=30)
-    r.raise_for_status()
+    if r.status_code >= 400:
+        raise RuntimeError(f"Bland returned {r.status_code}: {r.text[:500]}")
     if r.json().get("status") != "success":
         raise RuntimeError(f"Bland refused the call: {r.json().get('message')}")
 

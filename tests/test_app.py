@@ -171,8 +171,7 @@ def test_phone_call(monkeypatch, cfg):
     calls = {}
 
     class R:
-        def raise_for_status(self):
-            pass
+        status_code = 200
 
         def json(self):
             return {"status": "success", "call_id": "abc"}
