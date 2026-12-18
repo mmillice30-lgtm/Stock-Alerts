@@ -1,0 +1,149 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from stockalerts import fundamentals as fa
+from stockalerts import main as app
+from stockalerts import notify, outcomes, strategy
+from stockalerts import technicals as ta
+from stockalerts.config import load_config
+
+STRONG_INFO = {
+    "revenueGrowth": 0.25, "earningsGrowth": 0.30, "profitMargins": 0.25, "returnOnEquity": 0.30,
+    "debtToEquity": 30, "trailingPegRatio": 1.2, "freeCashflow": 1e9, "recommendationMean": 1.8,
+    "targetMeanPrice": 130, "currentPrice": 100,
+}
+WEAK_INFO = {"revenueGrowth": -0.10, "earningsGrowth": -0.4, "profitMargins": -0.05,
+             "debtToEquity": 300, "freeCashflow": -1e8, "recommendationMean": 3.8}
+
+
+def make_bars(days=4, today_trend=0.0004, vol_mult=2.0, bars_today=40, seed=1):
+    """Prior flat days, then a today with a given per-bar drift and volume multiple."""
+    rng = np.random.default_rng(seed)
+    frames, price = [], 100.0
+    for d in range(days):
+        n = 78 if d < days - 1 else bars_today
+        idx = pd.date_range(f"2026-12-{14 + d} 09:30", periods=n, freq="5min", tz="America/New_York")
+        drift = today_trend if d == days - 1 else 0.0
+        rets = drift + rng.normal(0, 0.0012, n)
+        close = price * np.cumprod(1 + rets)
+        open_ = np.r_[price, close[:-1]]
+        high = np.maximum(open_, close) * (1 + abs(rng.normal(0, 0.0005, n)))
+        low = np.minimum(open_, close) * (1 - abs(rng.normal(0, 0.0005, n)))
+        vol = rng.integers(90_000, 110_000, n) * (vol_mult if d == days - 1 else 1.0)
+        frames.append(pd.DataFrame({"Open": open_, "High": high, "Low": low, "Close": close, "Volume": vol}, idx))
+        price = close[-1]
+    return pd.concat(frames)
+
+
+def make_daily(trend=0.001, n=250):
+    idx = pd.date_range("2025-12-01", periods=n, freq="B")
+    close = 80 * np.cumprod(1 + np.full(n, trend))
+    return pd.DataFrame({"Open": close, "High": close * 1.01, "Low": close * 0.99, "Close": close, "Volume": 1e6}, idx)
+
+
+@pytest.fixture
+def cfg():
+    return load_config()
+
+
+def test_indicators_sane():
+    df = make_bars()
+    r = ta.rsi(df["Close"])
+    assert r.dropna().between(0, 100).all()
+    assert (ta.atr(df) > 0).all()
+    v = ta.session_vwap(df)
+    assert v.notna().all()
+    assert ta.relative_volume(df) == pytest.approx(2.0, rel=0.1)
+
+
+def test_fundamental_scores():
+    assert fa.analyze(STRONG_INFO).score >= 80
+    assert fa.analyze(WEAK_INFO).score <= 20
+    assert fa.analyze({}).score == 50
+
+
+def test_strong_uptrend_with_good_fundamentals_alerts(cfg):
+    alert = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    assert alert is not None
+    assert alert.direction == "long"
+    assert alert.stop < alert.entry < alert.target
+    assert alert.target - alert.entry == pytest.approx(2 * (alert.entry - alert.stop), abs=0.02)
+    assert alert.confidence >= cfg["signals"]["min_confidence"]
+    assert "Fundamentals" in alert.reason
+
+
+def test_weak_fundamentals_block_long(cfg):
+    assert strategy.evaluate("ABC", make_bars(), make_daily(), WEAK_INFO, cfg) is None
+
+
+def test_quiet_flat_day_no_alert(cfg):
+    assert strategy.evaluate("ABC", make_bars(today_trend=0.0, vol_mult=1.0), make_daily(), STRONG_INFO, cfg) is None
+
+
+def test_downtrend_ignored_when_shorts_off(cfg):
+    assert strategy.evaluate("ABC", make_bars(today_trend=-0.0004), make_daily(-0.001), WEAK_INFO, cfg) is None
+    cfg["signals"]["allow_shorts"] = True
+    a = strategy.evaluate("ABC", make_bars(today_trend=-0.0004), make_daily(-0.001), WEAK_INFO, cfg)
+    assert a is not None and a.direction == "short" and a.target < a.entry < a.stop
+
+
+def test_outcomes():
+    idx = pd.date_range("2026-12-17 11:00", periods=3, freq="5min", tz="America/New_York")
+    up = pd.DataFrame({"Open": [100, 101, 102], "High": [101, 102, 104], "Low": [99.5, 100.5, 101.5],
+                       "Close": [101, 102, 103.5], "Volume": 1}, idx)
+    res = outcomes.resolve("long", 100, 98.5, 103, up, session_over=False)
+    assert res.outcome == "Target hit" and res.r_multiple == pytest.approx(2.0)
+    down = up.assign(Low=[98, 97, 96], High=[100.2, 100, 99])
+    assert outcomes.resolve("long", 100, 98.5, 103, down, False).outcome == "Stopped out"
+    flat = up.assign(High=[100.5] * 3, Low=[99.5] * 3, Close=[100.2] * 3)
+    assert outcomes.resolve("long", 100, 98.5, 103, flat, False).outcome == "Open"
+    eod = outcomes.resolve("long", 100, 98.5, 103, flat, True)
+    assert eod.outcome == "Closed at end of day" and eod.result_pct == pytest.approx(0.2)
+
+
+def test_alert_message_format(cfg):
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    subject, body, sms = notify.format_alert(a)
+    assert subject.startswith("BUY ABC")
+    assert "Stop:" in body and "never places trades" in body
+    assert len(sms) <= 160
+
+
+def test_scan_end_to_end_dedupes(cfg, monkeypatch, tmp_path):
+    """Full scan with fake data, fake delivery and a fake Sheet; second scan must not re-alert."""
+    cfg["watchlist"] = ["ABC", "XYZ"]
+    monkeypatch.setattr(app, "STATE", tmp_path / "state.json")
+    now = pd.Timestamp("2026-12-17 12:50", tz="America/New_York").to_pydatetime()
+    monkeypatch.setattr(app.data, "now_ny", lambda: now)
+    bars = {"ABC": make_bars(), "XYZ": make_bars(today_trend=0.0, vol_mult=1.0)}
+    monkeypatch.setattr(app.data, "intraday", lambda t, *a, **k: bars[t])
+    monkeypatch.setattr(app.data, "daily", lambda t, *a, **k: make_daily())
+    monkeypatch.setattr(app.data, "fundamentals", lambda t: STRONG_INFO)
+    monkeypatch.setattr(app.data, "is_trading_day", lambda df, now=None: True)
+    sent = []
+    monkeypatch.setattr(app.notify, "deliver", lambda a, c: sent.append(a.ticker) or ["email"])
+
+    class FakeWS:
+        def __init__(self):
+            self.rows = []
+    ws = FakeWS()
+    monkeypatch.setattr(app.sheets, "worksheet", lambda c: ws)
+    monkeypatch.setattr(app.sheets, "append_alert", lambda w, a, s: w.rows.append(a))
+    monkeypatch.setattr(app.sheets, "tickers_alerted_on",
+                        lambda w, d: {r.ticker: 1 for r in w.rows if r.time.startswith(d)})
+
+    first = app.scan(cfg)
+    assert [a.ticker for a in first] == ["ABC"]
+    assert sent == ["ABC"] and len(ws.rows) == 1
+    assert app.scan(cfg) == []          # already alerted today
+    assert sent == ["ABC"]
+
+
+def test_market_window(cfg):
+    from stockalerts.data import market_window, NY
+    from datetime import datetime
+    assert market_window(cfg, datetime(2026, 12, 17, 9, 35, tzinfo=NY))[0] is False   # too early
+    assert market_window(cfg, datetime(2026, 12, 17, 11, 0, tzinfo=NY))[0] is True
+    assert market_window(cfg, datetime(2026, 12, 17, 15, 45, tzinfo=NY))[0] is False  # near close
+    assert market_window(cfg, datetime(2026, 12, 19, 11, 0, tzinfo=NY))[0] is False   # Saturday

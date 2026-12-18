@@ -1,0 +1,42 @@
+# Stock Alerts configuration. Secrets (passwords, API keys) go in environment
+# variables or a .env file, never in this file. See README.md.
+
+watchlist:
+  - AAPL
+  - MSFT
+  - NVDA
+  - AMZN
+  - GOOGL
+  - META
+  - AMD
+  - TSLA
+  - JPM
+  - V
+  - COST
+  - AVGO
+  - CRM
+  - NFLX
+  - UBER
+
+scan:
+  interval_minutes: 5          # how often the loop scans during market hours
+  intraday_interval: "5m"      # bar size for day-trading signals
+  skip_first_minutes: 15       # ignore the noisy opening minutes
+  stop_new_alerts_minutes_before_close: 30
+  max_alerts_per_ticker_per_day: 1
+
+signals:
+  min_confidence: 70           # 0-100; only alert at or above this
+  min_fundamental_score: 50    # 0-100; skip weak companies
+  min_relative_volume: 1.3     # today's volume vs. normal for this time of day
+  allow_shorts: false          # long setups only by default
+  atr_stop_multiple: 1.5       # stop = entry - 1.5 x intraday ATR
+  reward_risk: 2.0             # target = entry + 2 x risk
+
+alerts:
+  email: true
+  sms: false                   # Twilio costs money; turn on only once approved
+
+sheet:
+  name: "Stock Alerts Log"     # spreadsheet title (or set SHEET_ID env var)
+  worksheet: "Alerts"
