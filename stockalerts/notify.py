@@ -79,7 +79,7 @@ def normalize_phone(raw: str) -> str:
     return "+" + digits
 
 
-def send_call(alert, body: str) -> None:
+def send_call(alert, body: str, cfg: dict | None = None) -> None:
     """Phone call through Bland AI: an AI voice reads the alert and can answer questions about it."""
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
@@ -101,8 +101,9 @@ def send_call(alert, body: str) -> None:
         "max_duration": 3,
         "voicemail": {"action": "leave_message", "message": spoken},
     }
-    if env("BLAND_VOICE"):
-        payload["voice"] = env("BLAND_VOICE")
+    voice = env("BLAND_VOICE") or (cfg or {}).get("alerts", {}).get("call_voice")
+    if voice:
+        payload["voice"] = voice
     if env("BLAND_FROM"):
         payload["from"] = env("BLAND_FROM")
     r = requests.post("https://api.bland.ai/v1/calls", json=payload,
@@ -145,7 +146,7 @@ def deliver(alert, cfg: dict) -> list[str]:
             log.error("push failed for %s: %s", alert.ticker, e)
     if cfg["alerts"].get("call"):
         try:
-            send_call(alert, body.split("\n\nInformation only")[0])
+            send_call(alert, body.split("\n\nInformation only")[0], cfg)
             sent.append("call")
         except Exception as e:
             log.error("call failed for %s: %s", alert.ticker, e)
