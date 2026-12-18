@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1240e0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trade log">
+<title>Trade log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecf8);--mute:light-dark(#5a6275,#9aa3ba);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d6ddf2,#252d47);--blue:#1240e0;--up:light-dark(#0b7a3b,#3fd07f);--down:light-dark(#c4252c,#ff6b70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif}
+header{background:var(--blue);color:#fff}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding-block:18px}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.05;margin:0;font-weight:700}
+header p{margin:4px 0 0;opacity:.85;font-size:15px}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--zone);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #7aa0ff;outline-offset:2px}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+header button{background:#fff;color:var(--blue);border-color:#fff}
+header button.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--zone);padding:14px 16px}
+.stat b{display:block;font-family:"Space Grotesk";font-size:30px;line-height:1.1}
+.stat span{font-size:13px;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:18px 0 6px}
+.bar h2{margin:0;font-size:22px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px;padding:8px 0 40px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:10px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tk{font-family:"Space Grotesk";font-size:26px;font-weight:700}
+.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--zone)}
+.tag.long{color:var(--up)}.tag.short{color:var(--down)}
+.meta{font-size:13px;color:var(--mute)}
+.levels{position:relative;height:64px;margin:6px 4px 2px}
+.track{position:absolute;left:0;right:0;top:30px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--down),var(--zone) 35%,var(--zone) 65%,var(--up))}
+.mk{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-size:12px;line-height:1.2;white-space:nowrap}
+.mk i{display:block;width:2px;height:22px;margin:4px auto 0;background:var(--ink)}
+.mk.you{top:auto;bottom:-2px}.mk.you i{order:-1;margin:0 auto 4px;background:var(--blue);width:4px;height:18px}
+.mk.you{display:flex;flex-direction:column;color:var(--blue);font-weight:600}
+.mk.out i{background:#e08a12}.mk.out{color:#b86d00}
+.pl{font-family:"Space Grotesk";font-size:20px;font-weight:600}
+.pl.up{color:var(--up)}.pl.down{color:var(--down)}
+.why{font-size:14px;color:var(--mute);margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.empty{grid-column:1/-1;padding:32px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
+dialog{border:0;border-radius:14px;padding:0;width:min(520px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(5,10,30,.55)}
+form{padding:20px;display:grid;gap:12px}
+form h2{margin:0;font-size:22px}
+label{display:grid;gap:4px;font-size:14px;font-weight:500}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--zone);color:var(--ink);width:100%}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.note{font-size:13px;color:var(--mute);margin:0}
+.foot{padding-bottom:32px}.foot p{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px;margin:0}
+#status{font-size:13px;color:var(--mute);padding:8px 0 0}
+@media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--blue)}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>Trade log</h1><p>Day-trade alerts from an automated stock scanner. Mark the prices you actually got.</p></div>
+  <div class="hbtns"><button id="install" class="ghost" hidden>Download app</button><button id="add">+ Add trade</button></div>
+</div></header>
+<section class="stats" id="stats"></section>
+<main class="wrap">
+  <div id="status">Loading your alerts…</div>
+  <div class="bar"><h2 id="listTitle">Alerts</h2>
+    <div class="tabs" role="group" aria-label="Show">
+      <button data-f="all" aria-pressed="true">All</button>
+      <button data-f="open" aria-pressed="false">Not marked</button>
+      <button data-f="taken" aria-pressed="false">My trades</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</main>
+<footer class="wrap foot"><p>Alerts come from an automated scanner that combines technical and fundamental signals. They are information only, not financial advice. Trading can lose money; do your own research. <span id="where"></span></p></footer>
+
+<dialog id="ios"><form method="dialog"><h2>Download to your iPhone</h2><p>Tap the <b>Share</b> button at the bottom of Safari, then <b>Add to Home Screen</b>. Trade log then opens like a normal app.</p><div class="row" style="justify-content:flex-end"><button class="pri">Got it</button></div></form></dialog>
+<dialog id="dlg"><form id="frm" method="dialog">
+  <h2 id="ftitle">Mark your prices</h2>
+  <div class="two">
+    <label>Ticker<input id="f_ticker" required autocomplete="off" style="text-transform:uppercase"></label>
+    <label>Side<select id="f_side"><option value="long">Bought (long)</option><option value="short">Sold short</option></select></label>
+  </div>
+  <div class="two">
+    <label>My entry price<input id="f_entry" type="number" step="0.01" inputmode="decimal" required></label>
+    <label>Shares<input id="f_shares" type="number" step="1" inputmode="numeric" min="0"></label>
+  </div>
+  <div class="two">
+    <label>My exit price<input id="f_exit" type="number" step="0.01" inputmode="decimal" placeholder="Still open"></label>
+    <label>Date<input id="f_date" type="date"></label>
+  </div>
+  <label>Notes<textarea id="f_notes" rows="2"></textarea></label>
+  <p class="note" id="fhint"></p>
+  <div class="row" style="justify-content:space-between">
+    <button type="button" id="del" hidden>Delete</button>
+    <span class="row"><button type="button" id="cancel">Cancel</button><button class="pri" id="save" type="submit">Save</button></span>
+  </div>
+</form></dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const n = v => { const x = parseFloat(v); return isFinite(x) ? x : null; };
+const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+
+let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
+const LKEY = "tradelog.trades.v1";
+const readLocal = () => { try { return JSON.parse(localStorage.getItem(LKEY) || "[]"); } catch { return []; } };
+const writeLocal = list => { try { localStorage.setItem(LKEY, JSON.stringify(list)); return true; } catch { return false; } };
+
+// Minimal CSV parser (handles quoted fields with commas, quotes and newlines)
+function parseCSV(text){
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){ if (c === '"'){ if (text[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ","){ row.push(f); f = ""; }
+    else if (c === "\n"){ row.push(f); rows.push(row); row = []; f = ""; }
+    else if (c !== "\r") f += c;
+  }
+  if (f !== "" || row.length){ row.push(f); rows.push(row); }
+  const [head, ...body] = rows; if (!head) return [];
+  return body.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+const ALERTS_URL = "../logs/alerts.csv";
+async function loadAlerts(){
+  try {
+    const r = await fetch(ALERTS_URL + "?t=" + Date.now(), {cache: "no-store"});
+    if (r.status === 404){ alerts = []; $("status").textContent = "No alerts yet today."; render(); return; }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    alerts = parseCSV(await r.text()).filter(x => x.Ticker && x.Ticker !== "TEST").map(x => ({
+      id: x["Time (ET)"].replace(/[-: ]/g, "") + "_" + x.Ticker, time: x["Time (ET)"], ticker: x.Ticker,
+      direction: x.Direction, setup: x.Setup, entry: n(x.Entry), stop: n(x.Stop), target: n(x.Target),
+      confidence: n(x.Confidence), reason: x.Reason, outcome: x.Outcome }));
+    try { localStorage.setItem("tradelog.alerts.cache", JSON.stringify(alerts)); } catch {}
+    const d = new Date();
+    $("status").textContent = `${alerts.length} alerts · updated ${d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}`;
+  } catch (e){
+    try { alerts = JSON.parse(localStorage.getItem("tradelog.alerts.cache") || "[]"); } catch {}
+    $("status").textContent = "Offline. Showing the last alerts loaded.";
+  }
+  render();
+}
+
+function tradeFor(alertId){ return trades.find(t => t.alertId === alertId); }
+function pnl(t){
+  const e = n(t.entry), x = n(t.exit); if (e == null || x == null) return null;
+  const per = t.side === "short" ? e - x : x - e;
+  return { per, pct: per / e * 100, total: n(t.shares) ? per * n(t.shares) : null };
+}
+
+function levels(a, t){
+  const pts = [n(a.stop), n(a.entry), n(a.target)];
+  if (t){ if (n(t.entry) != null) pts.push(n(t.entry)); if (n(t.exit) != null) pts.push(n(t.exit)); }
+  const vals = pts.filter(v => v != null); if (vals.length < 2) return "";
+  let lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.12 || 1; lo -= pad; hi += pad;
+  const short = a.direction === "short";
+  const pos = v => { let p = (v - lo) / (hi - lo) * 100; return short ? 100 - p : p; };
+  const mk = (v, label, cls="") => v == null ? "" : `<div class="mk ${cls}" style="left:${pos(v).toFixed(1)}%">${esc(label)}<br>${v.toFixed(2)}<i></i></div>`;
+  let h = `<div class="levels" aria-label="Stop ${a.stop}, entry ${a.entry}, target ${a.target}"><div class="track"></div>`
+    + mk(n(a.stop), "Stop") + mk(n(a.entry), "Entry") + mk(n(a.target), "Target");
+  if (t){
+    if (n(t.entry) != null) h += `<div class="mk you" style="left:${pos(n(t.entry)).toFixed(1)}%"><i></i>In ${n(t.entry).toFixed(2)}</div>`;
+    if (n(t.exit) != null) h += `<div class="mk you out" style="left:${pos(n(t.exit)).toFixed(1)}%"><i></i>Out ${n(t.exit).toFixed(2)}</div>`;
+  }
+  return h + "</div>";
+}
+
+function plLine(t){
+  if (!t) return "";
+  const p = pnl(t);
+  if (!p) return `<div class="meta">You're in at ${n(t.entry)?.toFixed(2) ?? "?"}${t.shares ? " × " + esc(t.shares) : ""}. Add your exit price when you sell.</div>`;
+  const cls = p.per >= 0 ? "up" : "down";
+  return `<div class="pl ${cls}">${p.total != null ? money(p.total) + " · " : ""}${p.pct >= 0 ? "+" : ""}${p.pct.toFixed(2)}%</div>`;
+}
+
+function alertCard(a){
+  const t = tradeFor(a.id);
+  const side = a.direction === "short" ? "Short" : "Buy";
+  const outcome = a.outcome && a.outcome !== "Open" ? ` · App result: ${esc(a.outcome)}` : "";
+  return `<article class="card">
+    <div class="top"><span class="tk">${esc(a.ticker)}</span><span class="tag ${a.direction === "short" ? "short" : "long"}">${side} · conf ${esc(a.confidence)}</span></div>
+    <div class="meta">${esc(a.time)} ET · ${esc(a.setup)}${outcome}</div>
+    ${levels(a, t)}
+    ${plLine(t)}
+    <p class="why">${esc(a.reason)}</p>
+    <div class="row"><button class="${t ? "" : "pri"}" data-mark="${esc(a.id)}">${t ? "Edit my prices" : "I took this trade"}</button></div>
+  </article>`;
+}
+
+function manualCard(t){
+  return `<article class="card">
+    <div class="top"><span class="tk">${esc(t.ticker)}</span><span class="tag ${t.side === "short" ? "short" : "long"}">${t.side === "short" ? "Short" : "Long"} · my own trade</span></div>
+    <div class="meta">${esc(t.date || "")}${t.notes ? " · " + esc(t.notes) : ""}</div>
+    ${levels({stop:null, entry:null, target:null, direction:t.side}, t)}
+    ${plLine(t)}
+    <div class="row"><button data-edit="${esc(t.id)}">Edit</button></div>
+  </article>`;
+}
+
+function render(){
+  const closed = trades.map(pnl).filter(Boolean);
+  const wins = closed.filter(p => p.per > 0).length;
+  const totalUsd = closed.reduce((s,p) => s + (p.total ?? 0), 0);
+  const anyShares = closed.some(p => p.total != null);
+  const openCount = trades.filter(t => !pnl(t)).length;
+  const s = [
+    [alerts.length, "Alerts received"],
+    [trades.length, "Trades marked"],
+    [closed.length ? Math.round(wins / closed.length * 100) + "%" : "—", "Win rate (closed)"],
+    [anyShares ? money(totalUsd) : "—", "Total P/L (with shares)"],
+    [openCount, "Still open"],
+  ];
+  $("stats").innerHTML = s.map(([v,l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+
+  let cards = [];
+  const sortedAlerts = [...alerts].sort((a,b) => String(b.time).localeCompare(String(a.time)));
+  if (filter !== "taken") cards = sortedAlerts.filter(a => filter === "all" || !tradeFor(a.id)).map(alertCard);
+  if (filter === "taken") cards = sortedAlerts.filter(a => tradeFor(a.id)).map(alertCard);
+  if (filter !== "open") cards = cards.concat(trades.filter(t => !t.alertId).sort((a,b) => String(b.date).localeCompare(String(a.date))).map(manualCard));
+  $("list").innerHTML = cards.join("") || `<div class="empty">${filter === "all" ? "No alerts yet. They appear here as the scanner finds trades. You can still add your own with + Add trade." : "Nothing here yet."}</div>`;
+}
+
+function openForm(t, a){
+  editing = t ? {...t} : {alertId: a?.id || null};
+  $("ftitle").textContent = a ? `Mark your prices · ${a.ticker}` : (t ? `Edit ${t.ticker}` : "Add a trade");
+  $("f_ticker").value = t?.ticker || a?.ticker || "";
+  $("f_ticker").readOnly = !!a;
+  $("f_side").value = t?.side || a?.direction || "long";
+  $("f_entry").value = t?.entry ?? "";
+  $("f_exit").value = t?.exit ?? "";
+  $("f_shares").value = t?.shares ?? "";
+  $("f_date").value = t?.date || (a ? String(a.time).slice(0,10) : today());
+  $("f_notes").value = t?.notes || "";
+  $("fhint").textContent = a ? `Alert said: entry ${a.entry}, stop ${a.stop}, target ${a.target}.` : "";
+  $("del").hidden = !t;
+  $("dlg").showModal();
+  setTimeout(() => (t || !a ? $("f_entry") : $("f_entry")).focus(), 30);
+}
+
+async function save(e){
+  e.preventDefault();
+  const doc = {
+    alertId: editing.alertId || null,
+    ticker: $("f_ticker").value.trim().toUpperCase(),
+    side: $("f_side").value,
+    entry: n($("f_entry").value), exit: n($("f_exit").value), shares: n($("f_shares").value),
+    date: $("f_date").value || today(), notes: $("f_notes").value.trim(),
+    updatedAt: new Date().toISOString(),
+  };
+  const id = editing.id || (doc.alertId ? "a_" + doc.alertId : "m_" + Date.now().toString(36));
+  const list = readLocal().filter(t => t.id !== id); list.push({id, ...doc});
+  if (!writeLocal(list)){ $("fhint").textContent = "Couldn't save: this browser won't store data (private mode?)."; return; }
+  trades = list; render(); $("dlg").close(); $("frm").reset();
+}
+
+function del(){
+  if (!editing?.id) return;
+  trades = readLocal().filter(t => t.id !== editing.id); writeLocal(trades); render(); $("dlg").close();
+}
+
+document.addEventListener("click", e => {
+  const m = e.target.closest("[data-mark]"), ed = e.target.closest("[data-edit]"), f = e.target.closest("[data-f]");
+  if (m){ const a = alerts.find(x => x.id === m.dataset.mark); openForm(tradeFor(a.id), a); }
+  if (ed){ openForm(trades.find(x => x.id === ed.dataset.edit)); }
+  if (f){ filter = f.dataset.f; document.querySelectorAll("[data-f]").forEach(b => b.setAttribute("aria-pressed", b === f)); render(); }
+});
+$("add").addEventListener("click", () => openForm(null, null));
+$("cancel").addEventListener("click", () => $("dlg").close());
+$("del").addEventListener("click", del);
+$("frm").addEventListener("submit", save);
+
+
+trades = readLocal();
+$("where").textContent = "Your trades are saved only on this device. Nothing you enter is sent anywhere.";
+render();
+loadAlerts();
+setInterval(loadAlerts, 120000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAlerts(); });
+
+// Download / install
+let deferred = null;
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("install").hidden = false; });
+if (isIOS && !standalone) $("install").hidden = false;
+$("install").addEventListener("click", async () => {
+  if (deferred){ deferred.prompt(); await deferred.userChoice.catch(()=>{}); deferred = null; $("install").hidden = true; }
+  else if (isIOS) $("ios").showModal();
+});
+addEventListener("appinstalled", () => { $("install").hidden = true; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>

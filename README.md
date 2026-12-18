@@ -35,7 +35,7 @@ All the thresholds and the watchlist are in `config.yaml`.
 1. Install the free **ntfy** app ([iPhone](https://apps.apple.com/app/ntfy/id1625396347),
    [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)). No account needed.
 2. In the app tap **+** and subscribe to a topic name only you know, something long and
-   random like `millice-alerts-7f3k9q2x`. Anyone who knows the name can read it, so don't
+   random like `my-alerts-7f3k9q2x`. Anyone who knows the name can read it, so don't
    use anything guessable.
 3. Add that same name as the `NTFY_TOPIC` secret (see step 4).
 
@@ -95,3 +95,10 @@ A paid feed (Polygon, Alpaca, etc.) can be swapped into `stockalerts/data.py` la
 
 ## Tests
 `pip install -r requirements-dev.txt && python -m pytest -q`
+
+## Trade log app
+`app/` is a free, installable web app (works offline, adds to your phone's home
+screen) that shows the alerts from `logs/alerts.csv` and lets anyone mark the prices
+they actually got. Trades are saved only on each person's own device. It's served
+by GitHub Pages at `https://<user>.github.io/<repo>/app/` once Pages is turned on
+(Settings > Pages > Deploy from branch `main`, folder `/ (root)`).
