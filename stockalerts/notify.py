@@ -89,7 +89,7 @@ def send_call(alert, body: str, cfg: dict | None = None) -> None:
               f"Stop loss {alert.stop:.2f}. Target {alert.target:.2f}. "
               f"Confidence {alert.confidence:.0f} out of 100.")
     task = (
-        "You are a brief stock alert caller for Millice. Read the alert, then offer to repeat it. "
+        "You are a brief stock alert caller. Read the alert, then offer to repeat it. "
         "If asked, explain the reasons below in plain words. Keep the call under two minutes. "
         "Never place trades or promise results; say alerts are information only. Here is the alert:\n\n"
         + body
