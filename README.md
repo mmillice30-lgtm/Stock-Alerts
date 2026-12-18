@@ -39,6 +39,12 @@ All the thresholds and the watchlist are in `config.yaml`.
    use anything guessable.
 3. Add that same name as the `NTFY_TOPIC` secret (see step 4).
 
+### 1b. Phone calls (Bland AI)
+An AI voice calls you, reads the alert, and can explain the reasons if you ask.
+Add `BLAND_API_KEY` (from https://app.bland.ai, API keys) and `ALERT_PHONE_TO`
+(your number with country code, like `+15551234567`) as secrets. Calls use your
+Bland credits. Turn off with `call: false` in `config.yaml`.
+
 ### 2. Real text messages (optional, paid)
 Carrier email-to-text was shut down by AT&T, Verizon and T-Mobile in 2025, so real
 texts need a service like Twilio: a few dollars a month plus a phone-number

@@ -165,3 +165,23 @@ def test_market_window(cfg):
     assert market_window(cfg, datetime(2026, 12, 17, 11, 0, tzinfo=NY))[0] is True
     assert market_window(cfg, datetime(2026, 12, 17, 15, 45, tzinfo=NY))[0] is False  # near close
     assert market_window(cfg, datetime(2026, 12, 19, 11, 0, tzinfo=NY))[0] is False   # Saturday
+
+
+def test_phone_call(monkeypatch, cfg):
+    calls = {}
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"status": "success", "call_id": "abc"}
+    monkeypatch.setenv("BLAND_API_KEY", "k")
+    monkeypatch.setenv("ALERT_PHONE_TO", "+15550001111")
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, headers, timeout: calls.update(url=url, json=json, headers=headers) or R())
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    notify.send_call(a, "body")
+    assert calls["url"] == "https://api.bland.ai/v1/calls"
+    assert calls["json"]["phone_number"] == "+15550001111"
+    assert "ABC" in calls["json"]["first_sentence"]
+    assert calls["headers"]["authorization"] == "k"

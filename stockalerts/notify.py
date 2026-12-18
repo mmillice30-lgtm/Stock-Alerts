@@ -1,4 +1,4 @@
-"""Deliver alerts: phone push notification (ntfy, free), text (Twilio, paid) and email (SMTP)."""
+"""Deliver alerts: phone push (ntfy, free), phone call (Bland AI), text (Twilio) and email (SMTP)."""
 import logging
 import smtplib
 import ssl
@@ -66,6 +66,39 @@ def send_push(title: str, body: str, ticker: str = "") -> None:
     r.raise_for_status()
 
 
+def send_call(alert, body: str) -> None:
+    """Phone call through Bland AI: an AI voice reads the alert and can answer questions about it."""
+    key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
+    if not (key and to):
+        raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
+    side = "buy" if alert.direction == "long" else "short"
+    spoken = (f"Stock alert. {side} {alert.ticker} around {alert.entry:.2f}. "
+              f"Stop loss {alert.stop:.2f}. Target {alert.target:.2f}. "
+              f"Confidence {alert.confidence:.0f} out of 100.")
+    task = (
+        "You are a brief stock alert caller for Millice. Read the alert, then offer to repeat it. "
+        "If asked, explain the reasons below in plain words. Keep the call under two minutes. "
+        "Never place trades or promise results; say alerts are information only. Here is the alert:\n\n"
+        + body
+    )
+    payload = {
+        "phone_number": to,
+        "task": task,
+        "first_sentence": spoken,
+        "max_duration": 3,
+        "voicemail": {"action": "leave_message", "message": spoken},
+    }
+    if env("BLAND_VOICE"):
+        payload["voice"] = env("BLAND_VOICE")
+    if env("BLAND_FROM"):
+        payload["from"] = env("BLAND_FROM")
+    r = requests.post("https://api.bland.ai/v1/calls", json=payload,
+                      headers={"authorization": key}, timeout=30)
+    r.raise_for_status()
+    if r.json().get("status") != "success":
+        raise RuntimeError(f"Bland refused the call: {r.json().get('message')}")
+
+
 def send_sms(text: str) -> None:
     """Twilio if configured; otherwise a carrier email-to-text address (SMS_GATEWAY_ADDRESS)."""
     sid, token = env("TWILIO_ACCOUNT_SID"), env("TWILIO_AUTH_TOKEN")
@@ -96,6 +129,12 @@ def deliver(alert, cfg: dict) -> list[str]:
             sent.append("push")
         except Exception as e:
             log.error("push failed for %s: %s", alert.ticker, e)
+    if cfg["alerts"].get("call"):
+        try:
+            send_call(alert, body.split("\n\nInformation only")[0])
+            sent.append("call")
+        except Exception as e:
+            log.error("call failed for %s: %s", alert.ticker, e)
     if cfg["alerts"].get("email"):
         try:
             send_email(subject, body)
@@ -113,10 +152,12 @@ def deliver(alert, cfg: dict) -> list[str]:
 
 def config_problems(cfg: dict) -> list[str]:
     a, problems = cfg["alerts"], []
-    if not any(a.get(k) for k in ("push", "sms", "email")):
+    if not any(a.get(k) for k in ("push", "call", "sms", "email")):
         problems.append("no alert channel is turned on in config.yaml")
     if a.get("push") and not env("NTFY_TOPIC"):
         problems.append("push alerts on but NTFY_TOPIC not set")
+    if a.get("call") and not (env("BLAND_API_KEY") and env("ALERT_PHONE_TO")):
+        problems.append("call alerts on but BLAND_API_KEY / ALERT_PHONE_TO not set")
     if a.get("email") and not (env("SMTP_USER") and env("SMTP_PASSWORD")):
         problems.append("email alerts on but SMTP_USER / SMTP_PASSWORD not set")
     if a.get("sms") and not (env("TWILIO_ACCOUNT_SID") or env("SMS_GATEWAY_ADDRESS")):

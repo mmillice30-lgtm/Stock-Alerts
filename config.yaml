@@ -35,6 +35,7 @@ signals:
 
 alerts:
   push: true                   # free phone notification via the ntfy app (set NTFY_TOPIC)
+  call: true                   # phone call via Bland AI (set BLAND_API_KEY, ALERT_PHONE_TO)
   sms: false                   # real text via Twilio; costs money, turn on only once approved
   email: false                 # set SMTP_* secrets, then turn on
 
