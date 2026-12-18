@@ -66,6 +66,19 @@ def send_push(title: str, body: str, ticker: str = "") -> None:
     r.raise_for_status()
 
 
+def normalize_phone(raw: str) -> str:
+    """Turn '(555) 123-4567', '555-123-4567' or '15551234567' into '+15551234567' (US default)."""
+    raw = raw.strip()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if raw.startswith("+"):
+        return "+" + digits
+    if len(digits) == 10:
+        return "+1" + digits
+    if len(digits) == 11 and digits.startswith("1"):
+        return "+" + digits
+    return "+" + digits
+
+
 def send_call(alert, body: str) -> None:
     """Phone call through Bland AI: an AI voice reads the alert and can answer questions about it."""
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
@@ -82,7 +95,7 @@ def send_call(alert, body: str) -> None:
         + body
     )
     payload = {
-        "phone_number": to,
+        "phone_number": normalize_phone(to),
         "task": task,
         "first_sentence": spoken,
         "max_duration": 3,

@@ -184,3 +184,8 @@ def test_phone_call(monkeypatch, cfg):
     assert calls["json"]["phone_number"] == "+15550001111"
     assert "ABC" in calls["json"]["first_sentence"]
     assert calls["headers"]["authorization"] == "k"
+
+
+def test_normalize_phone():
+    for raw in ["(555) 123-4567", "555-123-4567", "5551234567", "15551234567", "+1 555 123 4567", " +15551234567 "]:
+        assert notify.normalize_phone(raw) == "+15551234567"
