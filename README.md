@@ -1,9 +1,10 @@
 # Stock Alerts
 
-Watches a list of US stocks during market hours and emails or texts you when it
-finds a day-trade setup that also passes a fundamental quality check. Every
-alert is logged to a Google Sheet, and after the close the app fills in whether
-the trade hit its target, was stopped out, or closed flat.
+Watches a list of US stocks during market hours and sends an alert to your phone
+when it finds a day-trade setup that also passes a fundamental quality check.
+Every alert is logged to `logs/alerts.csv` (and optionally a Google Sheet), and
+after the close the app fills in whether the trade hit its target, was stopped
+out, or closed flat.
 
 **Alerts are information only. This app never places trades.**
 
@@ -28,34 +29,38 @@ Every 5 minutes (9:45 AM to 3:30 PM Eastern) it looks at each stock:
 
 All the thresholds and the watchlist are in `config.yaml`.
 
-## Setup (about 20 minutes)
+## Setup
 
-### 1. Email
-With Gmail: turn on 2-Step Verification, then create an App Password at
-https://myaccount.google.com/apppasswords. Use that as `SMTP_PASSWORD`.
+### 1. Phone alerts (free, about 2 minutes)
+1. Install the free **ntfy** app ([iPhone](https://apps.apple.com/app/ntfy/id1625396347),
+   [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)). No account needed.
+2. In the app tap **+** and subscribe to a topic name only you know, something long and
+   random like `millice-alerts-7f3k9q2x`. Anyone who knows the name can read it, so don't
+   use anything guessable.
+3. Add that same name as the `NTFY_TOPIC` secret (see step 4).
 
-### 2. Text (optional)
-- **Free:** set `SMS_GATEWAY_ADDRESS` to your carrier's email-to-text address
-  (for example `5551234567@vtext.com` for Verizon or `@tmomail.net` for
-  T-Mobile). Not every carrier still supports this.
-- **Reliable, paid (~$1-2/month plus about a cent per text):** a Twilio number.
-  Fill in the `TWILIO_*` values. Then set `sms: true` in `config.yaml`.
+### 2. Real text messages (optional, paid)
+Carrier email-to-text was shut down by AT&T, Verizon and T-Mobile in 2025, so real
+texts need a service like Twilio: a few dollars a month plus a phone-number
+verification that can take days. Fill in the `TWILIO_*` values and set
+`sms: true` in `config.yaml`.
 
-### 3. Google Sheet
-1. In Google Cloud Console, create a project, enable the **Google Sheets API**
-   and **Google Drive API**, and create a **service account**. Download its JSON key.
-2. Create a Google Sheet named "Stock Alerts Log" and share it (Editor) with the
-   service account's email (ends in `iam.gserviceaccount.com`).
-3. Put the Sheet's ID (from its URL) in `SHEET_ID`. The app adds the header row itself.
+### 3. Email or Google Sheet (optional)
+- **Email:** set `SMTP_USER`, `SMTP_PASSWORD` (for Gmail, an
+  [App Password](https://myaccount.google.com/apppasswords)) and `ALERT_EMAIL_TO`,
+  then set `email: true` in `config.yaml`.
+- **Google Sheet:** without it, alerts still go to `logs/alerts.csv`, which you can
+  open in Google Sheets with File > Import. To log straight to a Sheet, create a
+  Google Cloud service account with the Sheets and Drive APIs on, share a Sheet with
+  its email as Editor, and set `GOOGLE_SERVICE_ACCOUNT_JSON` and `SHEET_ID`.
 
 ### 4. Run it
 
 **Option A: GitHub Actions (free, nothing to leave running).** Push this folder to
 a private GitHub repo and add each value from `.env.example` as a repository
-secret (Settings > Secrets and variables > Actions). For
-`GOOGLE_SERVICE_ACCOUNT_JSON`, paste the whole key file. The `Market scan`
+secret (Settings > Secrets and variables > Actions). The `Market scan`
 workflow then runs every 5 minutes on weekdays. Use "Run workflow" with
-`test-alert` to check delivery. Note GitHub's scheduler can run a few minutes late
+`test-alert` to check your phone gets alerts. Note GitHub's scheduler can run a few minutes late
 at busy times.
 
 **Option B: your own computer or a small server.**
@@ -73,9 +78,9 @@ python -m stockalerts.main loop      # leave running during market hours
 |---|---|
 | `scan` | One pass over the watchlist (add `--force` to run outside market hours) |
 | `loop` | Scan every few minutes; fills in outcomes after the close |
-| `outcomes` | Mark open alerts as Target hit / Stopped out / Closed at end of day |
-| `health` | Check the data feed, the Sheet and alert settings |
-| `test-alert` | Send a sample alert and log it to the Sheet |
+| `outcomes` | Mark open alerts in the log as Target hit / Stopped out / Closed at end of day |
+| `health` | Check the data feed and alert settings |
+| `test-alert` | Send a sample alert to check delivery |
 
 ## Data
 Market data and fundamentals come free from Yahoo Finance via `yfinance`.

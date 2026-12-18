@@ -1,4 +1,4 @@
-"""Deliver alerts by email (SMTP) and text (Twilio, or a free carrier email-to-text address)."""
+"""Deliver alerts: phone push notification (ntfy, free), text (Twilio, paid) and email (SMTP)."""
 import logging
 import smtplib
 import ssl
@@ -53,6 +53,19 @@ def send_email(subject: str, body: str, to: str | None = None) -> None:
             s.send_message(msg)
 
 
+def send_push(title: str, body: str, ticker: str = "") -> None:
+    """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name."""
+    topic = env("NTFY_TOPIC")
+    if not topic:
+        raise RuntimeError("Push not configured: set NTFY_TOPIC")
+    server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    headers = {"Title": title, "Priority": "high", "Tags": "chart_with_upwards_trend"}
+    if ticker and ticker != "TEST":
+        headers["Click"] = f"https://finance.yahoo.com/quote/{ticker}"
+    r = requests.post(f"{server}/{topic}", data=body.encode("utf-8"), headers=headers, timeout=30)
+    r.raise_for_status()
+
+
 def send_sms(text: str) -> None:
     """Twilio if configured; otherwise a carrier email-to-text address (SMS_GATEWAY_ADDRESS)."""
     sid, token = env("TWILIO_ACCOUNT_SID"), env("TWILIO_AUTH_TOKEN")
@@ -77,6 +90,12 @@ def deliver(alert, cfg: dict) -> list[str]:
     """Send an alert on every enabled channel. Returns the channels that worked."""
     subject, body, sms = format_alert(alert)
     sent = []
+    if cfg["alerts"].get("push"):
+        try:
+            send_push(subject, body.split("\n\nInformation only")[0], alert.ticker)
+            sent.append("push")
+        except Exception as e:
+            log.error("push failed for %s: %s", alert.ticker, e)
     if cfg["alerts"].get("email"):
         try:
             send_email(subject, body)
@@ -90,3 +109,16 @@ def deliver(alert, cfg: dict) -> list[str]:
         except Exception as e:
             log.error("text failed for %s: %s", alert.ticker, e)
     return sent
+
+
+def config_problems(cfg: dict) -> list[str]:
+    a, problems = cfg["alerts"], []
+    if not any(a.get(k) for k in ("push", "sms", "email")):
+        problems.append("no alert channel is turned on in config.yaml")
+    if a.get("push") and not env("NTFY_TOPIC"):
+        problems.append("push alerts on but NTFY_TOPIC not set")
+    if a.get("email") and not (env("SMTP_USER") and env("SMTP_PASSWORD")):
+        problems.append("email alerts on but SMTP_USER / SMTP_PASSWORD not set")
+    if a.get("sms") and not (env("TWILIO_ACCOUNT_SID") or env("SMS_GATEWAY_ADDRESS")):
+        problems.append("text alerts on but Twilio settings not set")
+    return problems

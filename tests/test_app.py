@@ -110,10 +110,12 @@ def test_alert_message_format(cfg):
     assert len(sms) <= 160
 
 
-def test_scan_end_to_end_dedupes(cfg, monkeypatch, tmp_path):
-    """Full scan with fake data, fake delivery and a fake Sheet; second scan must not re-alert."""
+def test_scan_end_to_end_dedupes_and_logs_csv(cfg, monkeypatch, tmp_path):
+    """Full scan with fake data and fake delivery; logs to CSV; second scan must not re-alert."""
+    from stockalerts import alertlog
     cfg["watchlist"] = ["ABC", "XYZ"]
-    monkeypatch.setattr(app, "STATE", tmp_path / "state.json")
+    csv_path = tmp_path / "alerts.csv"
+    monkeypatch.setattr(alertlog, "open_logs", lambda c: [alertlog.CsvLog(csv_path)])
     now = pd.Timestamp("2026-12-17 12:50", tz="America/New_York").to_pydatetime()
     monkeypatch.setattr(app.data, "now_ny", lambda: now)
     bars = {"ABC": make_bars(), "XYZ": make_bars(today_trend=0.0, vol_mult=1.0)}
@@ -122,22 +124,38 @@ def test_scan_end_to_end_dedupes(cfg, monkeypatch, tmp_path):
     monkeypatch.setattr(app.data, "fundamentals", lambda t: STRONG_INFO)
     monkeypatch.setattr(app.data, "is_trading_day", lambda df, now=None: True)
     sent = []
-    monkeypatch.setattr(app.notify, "deliver", lambda a, c: sent.append(a.ticker) or ["email"])
-
-    class FakeWS:
-        def __init__(self):
-            self.rows = []
-    ws = FakeWS()
-    monkeypatch.setattr(app.sheets, "worksheet", lambda c: ws)
-    monkeypatch.setattr(app.sheets, "append_alert", lambda w, a, s: w.rows.append(a))
-    monkeypatch.setattr(app.sheets, "tickers_alerted_on",
-                        lambda w, d: {r.ticker: 1 for r in w.rows if r.time.startswith(d)})
+    monkeypatch.setattr(app.notify, "deliver", lambda a, c: sent.append(a.ticker) or ["push"])
 
     first = app.scan(cfg)
     assert [a.ticker for a in first] == ["ABC"]
-    assert sent == ["ABC"] and len(ws.rows) == 1
+    recs = alertlog.CsvLog(csv_path).records()
+    assert len(recs) == 1 and recs[0]["Ticker"] == "ABC" and recs[0]["Sent via"] == "push"
     assert app.scan(cfg) == []          # already alerted today
     assert sent == ["ABC"]
+
+    # After the close, the outcome gets filled in
+    alert = first[0]
+    idx = pd.date_range("2026-12-17 13:00", periods=2, freq="5min", tz="America/New_York")
+    later = pd.DataFrame({"Open": alert.entry, "High": [alert.entry + 0.01, alert.target + 0.1],
+                          "Low": alert.entry - 0.01, "Close": alert.target, "Volume": 1}, idx)
+    monkeypatch.setattr(app.data, "intraday", lambda t, *a, **k: later)
+    monkeypatch.setattr(app.data, "now_ny", lambda: pd.Timestamp("2026-12-17 16:30", tz="America/New_York").to_pydatetime())
+    assert app.update_outcomes(cfg) == 1
+    rec = alertlog.CsvLog(csv_path).records()[0]
+    assert rec["Outcome"] == "Target hit" and float(rec["R multiple"]) == pytest.approx(2.0, abs=0.05)
+
+
+def test_push_notification(monkeypatch):
+    calls = {}
+
+    class R:
+        def raise_for_status(self):
+            pass
+    monkeypatch.setenv("NTFY_TOPIC", "my-secret-topic")
+    monkeypatch.setattr(notify.requests, "post", lambda url, data, headers, timeout: calls.update(url=url, headers=headers) or R())
+    notify.send_push("BUY ABC", "body", "ABC")
+    assert calls["url"] == "https://ntfy.sh/my-secret-topic"
+    assert calls["headers"]["Title"] == "BUY ABC"
 
 
 def test_market_window(cfg):

@@ -34,9 +34,12 @@ signals:
   reward_risk: 2.0             # target = entry + 2 x risk
 
 alerts:
-  email: true
-  sms: false                   # Twilio costs money; turn on only once approved
+  push: true                   # free phone notification via the ntfy app (set NTFY_TOPIC)
+  sms: false                   # real text via Twilio; costs money, turn on only once approved
+  email: false                 # set SMTP_* secrets, then turn on
 
+# Every alert is always logged to logs/alerts.csv in the repo.
+# It is also copied to a Google Sheet if Google credentials are set.
 sheet:
   name: "Stock Alerts Log"     # spreadsheet title (or set SHEET_ID env var)
   worksheet: "Alerts"
