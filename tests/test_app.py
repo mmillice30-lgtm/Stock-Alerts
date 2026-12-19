@@ -189,3 +189,22 @@ def test_phone_call(monkeypatch, cfg):
 def test_normalize_phone():
     for raw in ["(555) 123-4567", "555-123-4567", "5551234567", "15551234567", "+1 555 123 4567", " +15551234567 "]:
         assert notify.normalize_phone(raw) == "+15551234567"
+
+
+def test_price_alert_rules_and_firing(cfg, monkeypatch, tmp_path):
+    from stockalerts import pricealerts as pa
+    rules = pa.parse("AAPL above 250\n# comment\ntsla below $180.5 buy the dip\nnonsense line\nNVDA > 140")
+    assert [(r.ticker, r.direction, r.price) for r in rules] == [("AAPL", "above", 250), ("TSLA", "below", 180.5), ("NVDA", "above", 140)]
+    assert rules[1].note == "buy the dip"
+
+    (tmp_path / "rules.txt").write_text("AAPL above 250\nTSLA below 180")
+    monkeypatch.setattr(pa, "RULES_PATH", tmp_path / "rules.txt")
+    monkeypatch.setattr(pa, "FIRED_PATH", tmp_path / "fired.csv")
+    prices = {"AAPL": 251.2, "TSLA": 200.0}
+    sent = []
+    now = pd.Timestamp("2026-12-17 10:05", tz="America/New_York").to_pydatetime()
+    hits = pa.check(cfg, prices.get, now, lambda title, text, t: sent.append(text) or ["call"])
+    assert [h.ticker for h in hits] == ["AAPL"] and "251.20" in sent[0]
+    assert pa.check(cfg, prices.get, now, lambda *a: sent.append("again") or []) == []   # fires once
+    assert len(sent) == 1
+

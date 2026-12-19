@@ -79,20 +79,16 @@ def normalize_phone(raw: str) -> str:
     return "+" + digits
 
 
-def send_call(alert, body: str, cfg: dict | None = None) -> None:
-    """Phone call through Bland AI: an AI voice reads the alert and can answer questions about it."""
+def place_call(spoken: str, details: str, cfg: dict | None = None) -> None:
+    """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain."""
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
-    side = "buy" if alert.direction == "long" else "short"
-    spoken = (f"Stock alert. {side} {alert.ticker} around {alert.entry:.2f}. "
-              f"Stop loss {alert.stop:.2f}. Target {alert.target:.2f}. "
-              f"Confidence {alert.confidence:.0f} out of 100.")
     task = (
         "You are a brief stock alert caller. Read the alert, then offer to repeat it. "
-        "If asked, explain the reasons below in plain words. Keep the call under two minutes. "
-        "Never place trades or promise results; say alerts are information only. Here is the alert:\n\n"
-        + body
+        "If asked, explain the details below in plain words. Keep the call under two minutes. "
+        "Never place trades or promise results; say alerts are information only. Details:\n\n"
+        + details
     )
     payload = {
         "phone_number": normalize_phone(to),
@@ -112,6 +108,38 @@ def send_call(alert, body: str, cfg: dict | None = None) -> None:
         raise RuntimeError(f"Bland returned {r.status_code}: {r.text[:500]}")
     if r.json().get("status") != "success":
         raise RuntimeError(f"Bland refused the call: {r.json().get('message')}")
+
+
+def send_call(alert, body: str, cfg: dict | None = None) -> None:
+    side = "buy" if alert.direction == "long" else "short"
+    spoken = (f"Stock alert. {side} {alert.ticker} around {alert.entry:.2f}. "
+              f"Stop loss {alert.stop:.2f}. Target {alert.target:.2f}. "
+              f"Confidence {alert.confidence:.0f} out of 100.")
+    place_call(spoken, body, cfg)
+
+
+def deliver_message(title: str, text: str, ticker: str, cfg: dict) -> list[str]:
+    """Send a plain message (e.g. a price alert) on push and call channels."""
+    sent = []
+    if cfg["alerts"].get("push"):
+        try:
+            send_push(title, text, ticker)
+            sent.append("push")
+        except Exception as e:
+            log.error("push failed for %s: %s", ticker, e)
+    if cfg["alerts"].get("call"):
+        try:
+            place_call(text, text, cfg)
+            sent.append("call")
+        except Exception as e:
+            log.error("call failed for %s: %s", ticker, e)
+    if cfg["alerts"].get("email"):
+        try:
+            send_email(title, text)
+            sent.append("email")
+        except Exception as e:
+            log.error("email failed for %s: %s", ticker, e)
+    return sent
 
 
 def send_sms(text: str) -> None:

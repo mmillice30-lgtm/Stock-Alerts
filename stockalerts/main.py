@@ -12,15 +12,33 @@ import sys
 import time
 from datetime import datetime
 
-from . import alertlog, data, notify, outcomes, sheets
+from . import alertlog, data, notify, outcomes, pricealerts, sheets
 from .config import load_config
 from .strategy import Alert, evaluate
 
 log = logging.getLogger("stockalerts")
 
 
+def check_price_alerts(cfg: dict, now, force: bool = False) -> list:
+    """Price alerts run all day while the market is open (9:30 AM - 4 PM Eastern)."""
+    if not force and (now.weekday() >= 5 or not (data.MARKET_OPEN <= now.time() < data.MARKET_CLOSE)):
+        return []
+
+    def price(ticker):
+        bars = data.intraday(ticker, "1m", days=1)
+        if bars.empty or (not force and not data.is_trading_day(bars, now)):
+            return None
+        return float(bars["Close"].iloc[-1])
+
+    return pricealerts.check(cfg, price, now, lambda title, text, t: notify.deliver_message(title, text, t, cfg))
+
+
 def scan(cfg: dict, force: bool = False) -> list[Alert]:
     now = data.now_ny()
+    try:
+        check_price_alerts(cfg, now, force)
+    except Exception as e:
+        log.error("price alerts failed: %s", e)
     ok, why = data.market_window(cfg, now)
     if not ok and not force:
         log.info("Not scanning: %s", why)

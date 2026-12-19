@@ -1,0 +1,6 @@
+# Price alerts: the app calls and notifies you when a stock crosses a price.
+# One per line:  TICKER above PRICE   or   TICKER below PRICE   (a note after it is optional)
+# Each line fires once. To reuse it, change the price.
+# Examples (remove the # to turn one on):
+# AAPL above 250
+# TSLA below 180 buy the dip?

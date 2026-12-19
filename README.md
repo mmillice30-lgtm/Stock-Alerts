@@ -102,3 +102,9 @@ screen) that shows the alerts from `logs/alerts.csv` and lets anyone mark the pr
 they actually got. Trades are saved only on each person's own device. It's served
 by GitHub Pages at `https://<user>.github.io/<repo>/app/` once Pages is turned on
 (Settings > Pages > Deploy from branch `main`, folder `/ (root)`).
+
+## Price alerts
+List prices in `price_alerts.txt`, one per line, like `AAPL above 250` or
+`TSLA below 180 optional note`. During market hours the app checks them on every
+scan and calls/notifies you when one is crossed. Each line fires once (recorded in
+`logs/price_alerts_fired.csv`); change the price to reuse it.
