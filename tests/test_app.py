@@ -266,6 +266,16 @@ def test_only_the_sentence_about_the_stock_is_read(tesla):
     assert r.spoken.endswith("Possible reason, from Reuters: The stock just fell 4% on tariffs.")
 
 
+def test_group_news_explains_a_big_move(tesla, monkeypatch):
+    from stockalerts import data
+    group = story("Chip stocks sink as export bill advances", "2026-12-17T16:00:00Z")
+    assert "clear headline" in tesla(group).spoken                       # Tesla isn't a chip maker
+    monkeypatch.setattr(data, "fundamentals", lambda t: {"shortName": "Tesla, Inc.", "industry": "Semiconductors"})
+    assert "Possible reason, from Reuters: Chip stocks sink" in tesla(group).spoken
+    assert "Tesla falls" in tesla(group, story("Tesla falls after recall")).spoken   # company news wins
+    assert "clear headline" in tesla(group, price=189.5).spoken          # too small a move
+
+
 def test_company_names():
     from stockalerts.movereason import _mentions, company_names
     assert company_names("AMD", {"shortName": "Advanced Micro Devices, Inc."}) == ["AMD", "Advanced Micro Devices"]
