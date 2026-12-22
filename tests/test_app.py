@@ -407,3 +407,14 @@ def test_voice_list_leaves_out_private_clones(monkeypatch):
                                {"name": "MyClone", "public": False, "user_id": "u", "tags": ["cloned"]}]}
     monkeypatch.setattr(notify.requests, "get", lambda url, headers, timeout: R())
     assert [v["name"] for v in notify.public_voices()] == ["Willow"]
+
+
+def test_calls_are_clear_and_unhurried(cfg, bland):
+    from stockalerts import voices
+    notify.place_call("Entry 99.78, stop 99.48. The goal is 100.38. Done!", "body", cfg)
+    call = bland[0]
+    assert call["background_track"] == "none"      # Bland adds phone static by default
+    assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
+    assert call["voicemail"]["message"] == call["first_sentence"]
+    assert "unhurried" in call["task"]
+    assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."

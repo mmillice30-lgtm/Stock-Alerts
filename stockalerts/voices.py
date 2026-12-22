@@ -102,6 +102,11 @@ def problems(cfg: dict | None) -> list[str]:
     return _resolve(cfg)[1]
 
 
+def paced(text: str) -> str:
+    """Slow the reading down with a longer pause after each sentence. Bland has no speed setting."""
+    return re.sub(r"(?<=[.!?]) (?=[A-Z])", " … ", text)
+
+
 def trade_opening(a, move_spoken: str, style: str) -> str:
     """What the caller says first about a trade alert."""
     text = {"casual": _casual, "semi-casual": _semi_casual, "professional": _professional}[style](a)
