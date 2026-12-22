@@ -192,9 +192,12 @@ def health(cfg: dict) -> bool:
 
 def test_alert(cfg: dict) -> None:
     a = Alert(time=data.now_ny().strftime("%Y-%m-%d %H:%M"), ticker="TEST", direction="long",
-              setup="Setup test", entry=100.0, stop=98.5, target=103.0, confidence=99,
-              technical_score=99, fundamental_score=99, rel_volume=2.0, rsi=60,
-              reason="This is a test alert to confirm delivery works.")
+              setup="Opening-range breakout", entry=100.0, stop=98.5, target=103.0, confidence=82,
+              technical_score=85, fundamental_score=76, rel_volume=2.0, rsi=61,
+              reason="Opening-range breakout: above VWAP, 9 EMA above 21 EMA, MACD momentum rising, "
+                     "broke opening-range high, volume 2.0x normal. "
+                     "Fundamentals: revenue growing 20%, 25% profit margin. "
+                     "Watch: this is a test alert with made-up numbers.")
     sent = notify.deliver(a, cfg)
     print("Sent via:", sent or "nothing (check settings)")
 

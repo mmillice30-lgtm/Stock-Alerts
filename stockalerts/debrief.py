@@ -337,9 +337,11 @@ def _reason_for(day: date, bars_for):
     """Look up a headline that fits a stock's move, published between the previous close and now."""
     def look(ticker: str, change: float) -> str | None:
         before = [d.date() for d in bars_for(ticker).index if d.date() < day][-1]
-        names = movereason.company_names(ticker, data.fundamentals(ticker))
+        info = data.fundamentals(ticker)
+        names = movereason.company_names(ticker, info)
         h = movereason.pick_headline(data.news(ticker), ticker, names, change,
-                                     datetime.combine(before, data.MARKET_CLOSE, data.NY), data.now_ny())
+                                     datetime.combine(before, data.MARKET_CLOSE, data.NY), data.now_ny(),
+                                     movereason.group_pattern(info))
         return f"Possible reason, from {h.source}: {h.title}" if h and h.supports_move else None
     return look
 
