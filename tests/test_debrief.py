@@ -146,3 +146,14 @@ def test_push_length_limit(cfg):
     d = make(cfg)
     d.today += [debrief.Item("x" * 300)] * 30
     assert len(d.text().encode()) <= debrief.PUSH_LIMIT
+
+
+def test_call_reads_the_debrief(cfg, monkeypatch):
+    calls = []
+    cfg["debrief"]["send_by"] = ["push", "call"]
+    monkeypatch.setattr(notify, "send_push", lambda *a, **k: None)
+    monkeypatch.setattr(notify, "place_call", lambda spoken, details, c, kind: calls.append((spoken, kind)))
+    d = make(cfg)
+    assert notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg) == ["push", "call"]
+    spoken, kind = calls[0]
+    assert kind == "debrief" and "daily debrief for Tuesday" in spoken and "2.5 times its normal" in spoken

@@ -136,7 +136,10 @@ class Debrief:
             lines = [i.text.rstrip(".") for i in items if i.spoken][:4]
             if lines:
                 parts.append(f"{head}. " + ". ".join(lines) + ".")
-        return " ".join(parts + ["This is information only, not financial advice."])
+        out = " ".join(parts + ["This is information only, not financial advice."])
+        out = re.sub(r" \(RSI \d+\)", "", out)
+        out = re.sub(r"([\d.]+)x its", r"\1 times its", out)
+        return re.sub(r"\bMT\b", "Mountain time", out)
 
     def public_json(self) -> dict:
         return {"date": self.day.isoformat(), "title": self.title, "sections": [
@@ -178,12 +181,12 @@ def read_day(ticker: str, bars, day: date) -> Day | None:
             flags.append(f"closed back above its 50-day average ({sma.iloc[-1]:.2f})")
         elif close < sma.iloc[-1] and prev >= sma.iloc[-2]:
             flags.append(f"closed below its 50-day average ({sma.iloc[-1]:.2f})")
+    if vol_x >= 1.5:
+        flags.append(f"traded {vol_x:.1f}x its normal volume")
     if rsi >= 70:
         flags.append(f"looks stretched after its run-up (RSI {rsi:.0f}), so a pullback is more likely")
     elif rsi <= 30:
         flags.append(f"looks oversold (RSI {rsi:.0f}), so a bounce is more likely")
-    if vol_x >= 1.5:
-        flags.append(f"traded {vol_x:.1f}x its normal volume")
     return Day(ticker, close, (close / prev - 1) * 100, high, low, vol_x, rsi, flags)
 
 
