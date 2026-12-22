@@ -76,11 +76,11 @@ verification that can take days. Fill in the `TWILIO_*` values and set
 ### 4. Run it
 
 **Option A: GitHub Actions (free, nothing to leave running).** Push this folder to
-a private GitHub repo and add each value from `.env.example` as a repository
-secret (Settings > Secrets and variables > Actions). The `Market scan`
-workflow then runs every 5 minutes on weekdays. Use "Run workflow" with
-`test-alert` to check your phone gets alerts. Note GitHub's scheduler can run a few minutes late
-at busy times.
+a public GitHub repo (runs are free there; a private one would use up its free minutes) and add each value from `.env.example` as a repository
+secret (Settings > Secrets and variables > Actions). The `Market watch`
+workflow then scans every 5 minutes while the market is open. In `Market scan`, use "Run workflow" with
+`test-alert` to check your phone gets alerts. GitHub's
+scheduler can start jobs 50 minutes late, so `Market watch` starts early and does its own timing.
 
 **Option B: your own computer or a small server.**
 ```
