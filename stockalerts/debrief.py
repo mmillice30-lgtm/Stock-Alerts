@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import alertlog, data, notify, pricealerts
+from . import alertlog, data, movereason, notify, pricealerts
 from . import technicals as ta
 from .config import ROOT
 
@@ -254,7 +254,7 @@ def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records,
     gainers = [x for x in ranked if x.change >= 0.5][:3]
     losers = [x for x in reversed(ranked) if x.change <= -0.5][:3]
     for x in gainers + losers:
-        why = safe(f"{x.ticker} news", lambda: reason_for(x.ticker), None) if reason_for and abs(x.change) >= 2 else None
+        why = safe(f"{x.ticker} news", lambda: reason_for(x.ticker, x.change), None) if reason_for and abs(x.change) >= 2 else None
         d.today.append(Item(f"{x.ticker} {moved(x.change)} to {x.close:.2f}" + (f". {why}" if why else ""),
                             x.ticker, spoken=x in (gainers[:1] + losers[:1])))
     if not gainers and not losers:
@@ -330,11 +330,23 @@ def _economic_events(day: date) -> list[tuple]:
     return rows
 
 
+def _reason_for(day: date, bars_for):
+    """Look up a headline that fits a stock's move, published between the previous close and now."""
+    def look(ticker: str, change: float) -> str | None:
+        before = [d.date() for d in bars_for(ticker).index if d.date() < day][-1]
+        names = movereason.company_names(ticker, data.fundamentals(ticker))
+        h = movereason.pick_headline(data.news(ticker), ticker, names, change,
+                                     datetime.combine(before, data.MARKET_CLOSE, data.NY), data.now_ny())
+        return f"Possible reason, from {h.source}: {h.title}" if h and h.supports_move else None
+    return look
+
+
 def build_live(cfg: dict, day: date, get_daily=data.daily) -> Debrief:
     fired = pricealerts.fired_keys()
     return build(cfg, day, get_daily=get_daily, get_earnings=_earnings_dates, get_events=_economic_events,
                  records=alertlog.CsvLog().records(),
-                 rules=[r for r in pricealerts.load_rules() if r.key not in fired])
+                 rules=[r for r in pricealerts.load_rules() if r.key not in fired],
+                 reason_for=_reason_for(day, get_daily))
 
 
 def send(cfg: dict, now: datetime) -> list[str]:

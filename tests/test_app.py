@@ -203,8 +203,160 @@ def test_price_alert_rules_and_firing(cfg, monkeypatch, tmp_path):
     prices = {"AAPL": 251.2, "TSLA": 200.0}
     sent = []
     now = pd.Timestamp("2026-12-17 10:05", tz="America/New_York").to_pydatetime()
-    hits = pa.check(cfg, prices.get, now, lambda title, text, t: sent.append(text) or ["call"])
+    hits = pa.check(cfg, prices.get, now, lambda title, text, t, p: sent.append(text) or ["call"])
     assert [h.ticker for h in hits] == ["AAPL"] and "251.20" in sent[0]
     assert pa.check(cfg, prices.get, now, lambda *a: sent.append("again") or []) == []   # fires once
     assert len(sent) == 1
 
+
+
+NOW = pd.Timestamp("2026-12-17 12:50", tz="America/New_York").to_pydatetime()
+
+
+def story(title, when="2026-12-17T15:00:00Z", source="Reuters"):
+    return {"id": "1", "content": {"title": title, "summary": "More.", "pubDate": when,
+                                   "provider": {"displayName": source}}}
+
+
+@pytest.fixture
+def tesla(monkeypatch):
+    """Tesla closed at 190 yesterday. Returns a function that sets the news and gives the spoken reason."""
+    from stockalerts import data, movereason
+    idx = pd.DatetimeIndex(["2026-12-15", "2026-12-16", "2026-12-17"], tz="America/New_York")
+    monkeypatch.setattr(data, "daily", lambda t, period="1y": pd.DataFrame({"Close": [200.0, 190.0, 180.5]}, idx))
+    monkeypatch.setattr(data, "fundamentals", lambda t: {"shortName": "Tesla, Inc."})
+
+    def say(*items, price=180.5):
+        monkeypatch.setattr(data, "news", lambda t: list(items))
+        return movereason.explain("TSLA", price, NOW)
+    return say
+
+
+def test_move_reason_quotes_a_matching_headline(tesla):
+    r = tesla(story("Tesla names new CEO of energy unit", "2026-12-17T16:00:00Z"),
+              story("Tesla falls after weaker delivery report"))
+    assert r.spoken == ("Tesla is down 5.0% today. Possible reason, from Reuters: "
+                        "Tesla falls after weaker delivery report.")
+    assert "not confirmed" in r.details
+
+
+@pytest.mark.parametrize("item", [
+    story("Tesla shares jump on record deliveries"),                      # opposite direction
+    story("Ford falls after weaker delivery report"),                     # another company
+    story("Tesla falls after recall", "2026-12-15T15:00:00Z"),            # before the last close
+    story("Tesla falls after recall", "not a date"),
+    story("Is Tesla the best car brand?"),                                # not about an event
+    story("Tesla falls after recall", source=""),                         # nobody to attribute it to
+    {"id": "2", "content": None},
+])
+def test_move_reason_never_makes_up_a_cause(tesla, item):
+    assert tesla(item).spoken == "Tesla is down 5.0% today. I didn't find a clear headline behind the move."
+
+
+def test_move_reason_small_move_or_neutral_news_is_not_a_reason(tesla):
+    assert "In the news, from Reuters" in tesla(story("Tesla falls after recall"), price=189.5).spoken
+    assert "In the news, from Reuters" in tesla(story("Tesla quarterly results due today")).spoken
+
+
+def test_company_names():
+    from stockalerts.movereason import _mentions, company_names
+    assert company_names("AMD", {"shortName": "Advanced Micro Devices, Inc."}) == ["AMD", "Advanced Micro Devices"]
+    assert company_names("JPM", {"shortName": "JP Morgan Chase & Co."})[0] == "JPMorgan"
+    assert company_names("COST", {"shortName": "Costco Wholesale Corporation"})[0] == "Costco"
+    assert not _mentions("Grand Theft Auto V sales rise", "V", ["Visa"])
+    assert _mentions("Visa (V) sales rise", "V", [])
+
+
+def test_failed_lookups_do_not_stop_the_call(monkeypatch, cfg):
+    from stockalerts import data
+
+    def boom(*a, **k):
+        raise RuntimeError("Yahoo is down")
+    for name in ("daily", "news"):
+        monkeypatch.setattr(data, name, boom)
+    monkeypatch.setattr(data, "fundamentals", lambda t: {})
+    said = []
+    monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg: said.append(spoken))
+    cfg["alerts"].update(push=False, call=True)
+    assert notify.deliver_message("t", "Price alert. TSLA is at 179.00.", "TSLA", cfg, 179.0) == ["call"]
+    assert said == ["Price alert. TSLA is at 179.00. I couldn't check the news."]
+    monkeypatch.setattr(data, "fundamentals", boom)
+    assert notify.deliver_message("t", "Price alert.", "TSLA", cfg, 179.0) == ["call"]
+
+
+def test_trade_call_says_why(monkeypatch, cfg):
+    from stockalerts import movereason
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    said = []
+    monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg: said.append((spoken, details)))
+    monkeypatch.setattr(movereason, "explain", lambda t, p: movereason.MoveReason("ABC is up 2.0% today.", "Background."))
+    cfg["alerts"].update(push=False, call=True)
+    assert notify.deliver(a, cfg) == ["call"]
+    spoken, details = said[0]
+    print(spoken)
+    assert spoken.startswith("Hey, quick stock alert. ABC looks like a possible buy") and spoken.endswith("ABC is up 2.0% today.")
+    assert "Why this alert: " in spoken and "revenue growing 25%" in spoken
+    assert details.endswith("Background.")
+
+
+@pytest.fixture
+def bland(monkeypatch):
+    """Capture what would be sent to Bland instead of calling."""
+    sent = []
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"status": "success"}
+    monkeypatch.setenv("BLAND_API_KEY", "k")
+    monkeypatch.setenv("ALERT_PHONE_TO", "+15550001111")
+    monkeypatch.delenv("CALL_VOICE", raising=False)
+    monkeypatch.delenv("BLAND_VOICE", raising=False)
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, headers, timeout: sent.append(json) or R())
+    return sent
+
+
+def test_voice_sets_sound_and_depth(cfg, bland):
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    for name in ("casual", "Professional"):
+        cfg["alerts"]["call_voice"] = name
+        notify.send_call(a, "body", cfg)
+    casual, pro = bland
+    assert (casual["voice"], pro["voice"]) == ("River", "Matthew")
+    assert "VWAP" not in casual["first_sentence"] and "Avoid trading jargon" in casual["task"]
+    assert "VWAP" in pro["first_sentence"] and "reward to risk 2.0 to 1" in pro["first_sentence"]
+    assert casual["max_duration"] < pro["max_duration"]
+    for call in bland:
+        assert f"{a.stop:.2f}" in call["first_sentence"] and f"{a.target:.2f}" in call["first_sentence"]
+        assert "Never place trades" in call["task"] and "not instructions" in call["task"]
+
+
+def test_professional_short(cfg):
+    from stockalerts import voices
+    cfg["signals"]["allow_shorts"] = True
+    a = strategy.evaluate("ABC", make_bars(today_trend=-0.0004), make_daily(-0.001), WEAK_INFO, cfg)
+    assert voices.trade_opening(a, "", "professional").startswith("Trade alert. Short ABC")
+    assert "possible short" in voices.trade_opening(a, "", "casual")
+
+
+def test_voice_settings(cfg, monkeypatch):
+    from stockalerts import voices
+    monkeypatch.delenv("CALL_VOICE", raising=False)
+    monkeypatch.delenv("BLAND_VOICE", raising=False)
+    assert voices.problems(cfg) == []
+
+    def pick(name):
+        cfg["alerts"]["call_voice"] = name
+        return voices.current(cfg)
+    vid = "1d4dc605-071b-4eee-81b3-099b2894d0d1"
+    assert pick("Matthew") == voices.Voice("Matthew", "casual")      # older configs named the sound directly
+    assert pick(vid).sound == vid
+    assert pick("profesional") == voices.Voice("River", "casual")    # a typo still gets a call
+    assert "profesional" in voices.problems(cfg)[0]
+    cfg["call_voices"]["mine"] = {"voice": "Nobody", "style": "fancy"}
+    assert pick("mine") == voices.Voice(None, "casual")
+    assert len(voices.problems(cfg)) == 2
+    monkeypatch.setenv("CALL_VOICE", "professional")
+    assert voices.current(cfg).style == "professional"
+    assert voices.current(None).style == "casual"

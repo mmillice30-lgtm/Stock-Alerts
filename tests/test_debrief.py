@@ -77,7 +77,7 @@ def test_content(cfg):
               ("CPI YY", "GB", datetime(2026, 12, 23, 7, 0, tzinfo=timezone.utc))]
     d = make(cfg, records=records, get_events=lambda day: events, rules=pa.parse("FLT above 101\nFLT above 150"),
              get_earnings=lambda t: [date(2026, 12, 23)] if t == "DWN" else [],
-             reason_for=lambda t: "It beat forecasts" if t == "UPP" else None)
+             reason_for=lambda t, change: "It beat forecasts" if t == "UPP" else None)
     text = d.text()
     assert "S&P 500 rose 1.0%" in text and "Dow fell 0.5%" in text
     assert "UPP rose 5.0%" in text and "It beat forecasts" in text and "DWN fell 4.0%" in text

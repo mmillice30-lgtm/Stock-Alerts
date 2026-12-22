@@ -41,9 +41,22 @@ All the thresholds and the watchlist are in `config.yaml`.
 
 ### 1b. Phone calls (Bland AI)
 An AI voice calls you, reads the alert, and can explain the reasons if you ask.
+Each call also says why: the main chart signals and a company fact for a trade alert, today's
+price change, and a recent Yahoo Finance headline when one fits. The headline is quoted with its
+source as a possible reason, not a confirmed one. If nothing fits, the call says so.
 Add `BLAND_API_KEY` (from https://app.bland.ai, API keys) and `ALERT_PHONE_TO`
 (your number with country code, like `+15551234567`) as secrets. Calls use your
 Bland credits. Turn off with `call: false` in `config.yaml`.
+
+**Pick who calls you.** Set `call_voice` in `config.yaml`:
+
+| Voice | Best for | What you hear |
+|---|---|---|
+| `casual` | Casual day traders | A relaxed caller, everyday words, the short version |
+| `professional` | Experienced traders | A formal caller, trading terms, risk/reward, score breakdown and full signals |
+
+Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
+run the `Market scan` workflow with `test-alert` and choose the voice (this places a real call).
 
 ### 2. Real text messages (optional, paid)
 Carrier email-to-text was shut down by AT&T, Verizon and T-Mobile in 2025, so real
@@ -89,6 +102,7 @@ python -m stockalerts.main loop      # leave running during market hours
 | `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
 | `debrief-preview` | Print the latest trading day's debrief without sending it |
 | `test-alert` | Send a sample alert to check delivery |
+| `preview` | Print what a call would say about each watchlist stock right now, without calling |
 
 ## Data
 Market data and fundamentals come free from Yahoo Finance via `yfinance`.

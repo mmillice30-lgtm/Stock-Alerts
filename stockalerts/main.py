@@ -8,6 +8,7 @@
   python -m stockalerts.main debrief-wait     wait until the debrief is due (used by the workflow)
   python -m stockalerts.main debrief-preview  print the debrief for today without sending it
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
+  python -m stockalerts.main preview     print what a call would say about each stock now (calls nobody)
 """
 import argparse
 import logging
@@ -16,7 +17,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, notify, outcomes, pricealerts, sheets
+from . import alertlog, data, debrief, movereason, notify, outcomes, pricealerts, sheets
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -34,7 +35,7 @@ def check_price_alerts(cfg: dict, now, force: bool = False) -> list:
             return None
         return float(bars["Close"].iloc[-1])
 
-    return pricealerts.check(cfg, price, now, lambda title, text, t: notify.deliver_message(title, text, t, cfg))
+    return pricealerts.check(cfg, price, now, lambda title, text, t, p: notify.deliver_message(title, text, t, cfg, p))
 
 
 def scan(cfg: dict, force: bool = False) -> list[Alert]:
@@ -197,10 +198,20 @@ def test_alert(cfg: dict) -> None:
     print("Sent via:", sent or "nothing (check settings)")
 
 
+def preview(cfg: dict) -> None:
+    for ticker in cfg["watchlist"]:
+        try:
+            price = float(data.daily(ticker, period="1mo")["Close"].iloc[-1])
+        except Exception as e:
+            print(f"{ticker}: no price ({e})")
+            continue
+        print(f"{ticker}: {movereason.explain(ticker, price).spoken}")
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
     p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "test-alert"])
+                                       "debrief-preview", "test-alert", "preview"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
@@ -222,6 +233,8 @@ def main(argv=None) -> int:
         preview_debrief(cfg)
     elif args.command == "test-alert":
         test_alert(cfg)
+    elif args.command == "preview":
+        preview(cfg)
     return 0
 
 

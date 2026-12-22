@@ -36,9 +36,20 @@ signals:
 alerts:
   push: true                   # free phone notification via the ntfy app (set NTFY_TOPIC)
   call: true                   # phone call via Bland AI (set BLAND_API_KEY, ALERT_PHONE_TO)
-  call_voice: Matthew          # Bland voice name or ID (built-ins: Matthew, River, Karen)
+  call_voice: casual           # who calls you: a name from call_voices below
   sms: false                   # real text via Twilio; costs money, turn on only once approved
   email: false                 # set SMTP_* secrets, then turn on
+
+# The voices you can pick for calls. Each sets the sound and how deep the explanation goes.
+#   voice: a Bland voice (Matthew, River, Karen) or any voice ID from your Bland account
+#   style: casual (everyday words, short) or professional (trading terms, full detail)
+call_voices:
+  casual:
+    voice: River
+    style: casual
+  professional:
+    voice: Matthew
+    style: professional
 
 debrief:                       # daily wrap-up after the market closes
   enabled: true
