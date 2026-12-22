@@ -314,7 +314,7 @@ function alertCard(a){
   const outcome = a.outcome && a.outcome !== "Open" ? ` · App result: ${esc(a.outcome)}` : "";
   const mine = myTickers().has(a.ticker);
   return `<article class="card${mine ? " mine" : ""}">
-    <div class="top"><span class="tk">${esc(a.ticker)}${mine ? ' <span class="mytag">Your stock</span>' : ""}${nameOf(a.ticker) ? `<span class="co">${esc(nameOf(a.ticker))}</span>` : ""}</span><span class="tag ${a.direction === "short" ? "short" : "long"}">${side} · ${esc(Math.round(a.confidence))}% sure</span></div>
+    <div class="top"><span class="tk">${esc(a.ticker)}${mine ? ' <span class="mytag">Your stock</span>' : ""}${nameOf(a.ticker) ? `<span class="co">${esc(nameOf(a.ticker))}</span>` : ""}</span><span class="tag ${a.direction === "short" ? "short" : "long"}">${side} · strength ${esc(Math.round(a.confidence))}/100</span></div>
     <div class="meta">${esc(a.time)} ET · ${esc(a.setup)}${outcome}</div>
     ${levels(a, t)}
     ${plLine(t)}
