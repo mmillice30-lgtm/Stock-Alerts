@@ -103,6 +103,7 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         "first_sentence": voices.paced(spoken),
         "background_track": "none",     # left out, Bland plays quiet phone static behind the voice
         "max_duration": voice.max_minutes,
+        "interruptibility": 1,          # 0-4; at Bland's default of 2 a "hello?" stops the alert mid-sentence
         "voicemail": {"action": "leave_message", "message": voices.paced(spoken)},
     }
     if voice.sound:

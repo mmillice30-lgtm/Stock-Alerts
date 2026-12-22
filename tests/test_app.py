@@ -417,4 +417,5 @@ def test_calls_are_clear_and_unhurried(cfg, bland):
     assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
     assert call["voicemail"]["message"] == call["first_sentence"]
     assert "unhurried" in call["task"]
+    assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
     assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."
