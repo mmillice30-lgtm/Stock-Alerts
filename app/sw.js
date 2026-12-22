@@ -1,5 +1,5 @@
 // Offline support: cache the app shell; always try the network first for alerts.
-const CACHE = "tradelog-v2";
+const CACHE = "tradelog-v3";
 const SHELL = ["./", "index.html", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

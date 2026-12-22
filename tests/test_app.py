@@ -419,3 +419,30 @@ def test_calls_are_clear_and_unhurried(cfg, bland):
     assert "unhurried" in call["task"]
     assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
     assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."
+
+
+def test_user_price_notifications(monkeypatch):
+    from stockalerts import userprices as up
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "svc")
+    rows = [{"user_id": "u1", "notify_topic": "t1", "stocks": [
+        {"ticker": "AAPL", "alertPrice": 250, "alertDir": "above", "alertFired": False},
+        {"ticker": "TSLA", "alertPrice": 180, "alertDir": "below", "alertFired": False},
+        {"ticker": "NVDA", "alertPrice": 100, "alertDir": "above", "alertFired": True},
+        {"ticker": "MSFT"}]}]
+    saved, pushes = {}, []
+    monkeypatch.setattr(up, "fetch_rows", lambda: rows)
+    monkeypatch.setattr(up, "save_stocks", lambda uid, st: saved.update({uid: st}))
+    prices = {"AAPL": 251.0, "TSLA": 200.0, "NVDA": 150.0}
+    now = pd.Timestamp("2026-12-22 11:00").to_pydatetime()
+    n = up.check(prices.get, lambda topic, title, body, t: pushes.append((topic, t)), now)
+    assert n == 1 and pushes == [("t1", "AAPL")]
+    assert saved["u1"][0]["alertFired"] is True and saved["u1"][0]["firedPrice"] == 251.0
+    assert saved["u1"][1]["alertFired"] is False
+
+
+def test_user_price_notifications_off_without_secrets(monkeypatch):
+    from stockalerts import userprices as up
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
+    assert up.check(lambda t: 1, lambda *a: None, None) == 0

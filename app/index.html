@@ -75,6 +75,8 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 .link{background:none;border:0;color:var(--blue);padding:0;min-height:44px;text-decoration:underline}
 .mine{border-color:var(--blue);box-shadow:inset 4px 0 0 var(--blue)}
 .mytag{font-size:12px;font-weight:600;color:#fff;background:var(--blue);padding:2px 8px;border-radius:99px}
+.zone{background:var(--zone);border-radius:10px;padding:12px;display:grid;gap:6px}
+.bell{color:var(--blue);font-weight:600}
 #stocklist{display:grid;gap:8px;max-height:45vh;overflow:auto}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .srow b{font-family:"Space Grotesk";font-size:18px}
@@ -127,14 +129,32 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 <dialog id="sdlg"><form id="sfrm" method="dialog">
   <h2>My stocks</h2>
   <p class="note">Add the stocks you own or want to follow. Alerts on these get highlighted.</p>
-  <div class="three">
+  <div class="two">
     <label>Ticker<input id="s_t" autocomplete="off" placeholder="AAPL" style="text-transform:uppercase"></label>
     <label>Shares<input id="s_n" type="number" step="any" inputmode="decimal" placeholder="Optional"></label>
+  </div>
+  <div class="two">
     <label>Buy price<input id="s_p" type="number" step="0.01" inputmode="decimal" placeholder="Optional"></label>
-    <button type="button" class="pri" id="s_add">Add</button>
+    <label>Notify me at<input id="s_a" type="number" step="0.01" inputmode="decimal" placeholder="Optional price"></label>
+  </div>
+  <div class="two">
+    <label>Notify when it goes<select id="s_d"><option value="above">Above that price</option><option value="below">Below that price</option></select></label>
+    <button type="button" class="pri" id="s_add" style="align-self:end">Add stock</button>
   </div>
   <p class="err" id="s_err"></p>
   <div id="stocklist"></div>
+  <div id="notifybox" class="zone">
+    <h3 style="margin:0;font-size:17px">Phone notifications</h3>
+    <p class="note" id="n_text"></p>
+    <div id="n_setup" hidden>
+      <ol class="note" style="margin:0;padding-left:20px">
+        <li>Install the free <b>ntfy</b> app (App Store or Google Play).</li>
+        <li>Tap <b>+</b> and subscribe to a long made-up name only you know, like <code>maria-stocks-48213</code>.</li>
+        <li>Type that same name here and tap Save.</li>
+      </ol>
+      <div class="two" style="margin-top:8px"><label>Your ntfy name<input id="n_topic" autocomplete="off" placeholder="maria-stocks-48213"></label><button type="button" id="n_save" style="align-self:end">Save</button></div>
+    </div>
+  </div>
   <div class="row" style="justify-content:flex-end"><button class="pri" id="s_done">Done</button></div>
 </form></dialog>
 
@@ -170,7 +190,7 @@ const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined,{
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
-let stocks = [];
+let stocks = [], notifyTopic = "";
 const CFG = window.TRADELOG_CONFIG || {};
 const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
 let sb = null, session = null;
@@ -182,7 +202,7 @@ const myTickers = () => new Set(stocks.map(x => x.ticker));
 // Save the signed-in person's stocks and trades (cloud), or keep them on this device.
 async function persist(){
   if (CLOUD && session){
-    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, updated_at: new Date().toISOString() });
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
   } else {
     if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
@@ -190,9 +210,9 @@ async function persist(){
 }
 async function loadUserData(){
   if (CLOUD && session){
-    const { data, error } = await sb.from("user_data").select("stocks,trades").eq("user_id", session.user.id).maybeSingle();
+    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic").eq("user_id", session.user.id).maybeSingle();
     if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
-    stocks = data?.stocks || []; trades = data?.trades || [];
+    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || "";
   } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
   render();
 }
@@ -379,17 +399,38 @@ async function del(){
 // ---- My stocks ----
 function drawStocks(){
   $("stocklist").innerHTML = stocks.length ? stocks.map((x, i) => `<div class="srow"><span><b>${esc(x.ticker)}</b>
-    <span class="meta">${x.shares != null ? esc(x.shares) + " shares" : ""}${x.price != null ? " @ " + Number(x.price).toFixed(2) : ""}</span></span>
+    <span class="meta">${x.shares != null ? esc(x.shares) + " shares" : ""}${x.price != null ? " @ " + Number(x.price).toFixed(2) : ""}</span>
+    ${x.alertPrice != null ? `<br><span class="bell">${x.alertFired ? "Notified" : "Notify"} ${x.alertDir === "below" ? "below" : "above"} ${Number(x.alertPrice).toFixed(2)}${x.alertFired && x.firedPrice ? " (hit " + Number(x.firedPrice).toFixed(2) + ")" : ""}</span>` : ""}</span>
     <button type="button" data-rm="${i}" aria-label="Remove ${esc(x.ticker)}">Remove</button></div>`).join("")
     : `<p class="note">No stocks yet. Add your first one above.</p>`;
+  drawNotify();
 }
+function drawNotify(){
+  const cloud = CLOUD && session;
+  $("n_setup").hidden = !cloud;
+  $("n_topic").value = notifyTopic;
+  $("n_text").textContent = !cloud
+    ? "Price notifications need accounts, which aren't turned on in this app yet. Your Notify me at prices are saved, but no notification will be sent until accounts are on."
+    : notifyTopic
+      ? "On. When one of your stocks crosses its Notify me at price during market hours, you get a notification within a few minutes. Each price notifies once; change it to get notified again."
+      : "Set this up so your Notify me at prices can reach your phone.";
+}
+$("n_save").addEventListener("click", async () => {
+  const t = $("n_topic").value.trim();
+  if (t && !/^[A-Za-z0-9_-]{6,64}$/.test(t)){ $("s_err").textContent = "Use 6 to 64 letters, numbers, - or _ (no spaces)."; return; }
+  const before = notifyTopic; notifyTopic = t;
+  try { await persist(); $("s_err").textContent = t ? "Saved. Notifications will go to your ntfy app." : "Notifications turned off."; drawNotify(); }
+  catch (err){ notifyTopic = before; $("s_err").textContent = "Couldn't save: " + err.message; }
+});
 function openStocks(){ $("s_err").textContent = ""; drawStocks(); $("sdlg").showModal(); setTimeout(() => $("s_t").focus(), 30); }
 async function addStock(){
   const t = $("s_t").value.trim().toUpperCase().replace(/[^A-Z.\-]/g, "");
   if (!t){ $("s_err").textContent = "Type a ticker, like AAPL."; return; }
   const before = stocks;
-  stocks = stocks.filter(x => x.ticker !== t).concat([{ ticker: t, shares: n($("s_n").value), price: n($("s_p").value) }]);
-  try { await persist(); $("s_t").value = $("s_n").value = $("s_p").value = ""; $("s_err").textContent = ""; drawStocks(); render(); $("s_t").focus(); }
+  const ap = n($("s_a").value);
+  stocks = stocks.filter(x => x.ticker !== t).concat([{ ticker: t, shares: n($("s_n").value), price: n($("s_p").value),
+    alertPrice: ap, alertDir: ap != null ? $("s_d").value : null, alertFired: false }]);
+  try { await persist(); $("s_t").value = $("s_n").value = $("s_p").value = $("s_a").value = ""; $("s_err").textContent = ""; drawStocks(); render(); $("s_t").focus(); }
   catch (err){ stocks = before; $("s_err").textContent = "Couldn't save: " + err.message; }
 }
 $("mystocks").addEventListener("click", openStocks);
