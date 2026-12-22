@@ -67,8 +67,9 @@ def check(get_price, send_push, now: datetime) -> int:
                 continue
             word = "below" if s.get("alertDir") == "below" else "above"
             try:
-                send_push(topic, f"{t} {word} {float(s['alertPrice']):g}",
-                          f"{t} is at {price:.2f}, {word} your {float(s['alertPrice']):g} price.", t)
+                from .names import label
+                send_push(topic, f"{label(t)} {word} {float(s['alertPrice']):g}",
+                          f"{label(t)} is at {price:.2f}, {word} your {float(s['alertPrice']):g} price.", t)
             except Exception as e:
                 log.error("user price notification failed for %s: %s", t, e)
                 continue

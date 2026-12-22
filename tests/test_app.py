@@ -446,3 +446,20 @@ def test_user_price_notifications_off_without_secrets(monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
     assert up.check(lambda t: 1, lambda *a: None, None) == 0
+
+
+def test_scan_wires_user_price_notifications(cfg, monkeypatch):
+    """Guards against the hook silently disappearing (a NameError inside try/except)."""
+    from stockalerts import userprices
+    called = {}
+    monkeypatch.setattr(userprices, "check", lambda get_price, send, now: called.setdefault("yes", True) or 0)
+    monkeypatch.setattr(app.pricealerts, "check", lambda *a, **k: [])
+    now = pd.Timestamp("2026-12-17 10:05", tz="America/New_York").to_pydatetime()
+    app.check_price_alerts(cfg, now)
+    assert called.get("yes")
+
+
+def test_company_names():
+    from stockalerts import names
+    assert names.label("aapl") == "Apple (AAPL)"
+    assert names._clean("Foo Holdings, Inc.") == "Foo"

@@ -17,9 +17,11 @@ def format_alert(a) -> tuple[str, str, str]:
     arrow = "BUY" if a.direction == "long" else "SHORT"
     pct_target = (a.target / a.entry - 1) * 100
     pct_stop = (a.stop / a.entry - 1) * 100
-    subject = f"{arrow} {a.ticker} @ {a.entry:.2f} | conf {a.confidence:.0f}"
+    from .names import label
+    who = label(a.ticker)
+    subject = f"{arrow} {who} at {a.entry:.2f} | confidence {a.confidence:.0f}"
     body = (
-        f"{arrow} {a.ticker}  ({a.setup})\n"
+        f"{arrow} {who}  ({a.setup})\n"
         f"Time:   {a.time} ET\n"
         f"Entry:  {a.entry:.2f}\n"
         f"Stop:   {a.stop:.2f} ({pct_stop:+.1f}%)\n"
@@ -54,9 +56,10 @@ def send_email(subject: str, body: str, to: str | None = None) -> None:
             s.send_message(msg)
 
 
-def send_push(title: str, body: str, ticker: str = "", click: str = "") -> None:
-    """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name."""
-    topic = env("NTFY_TOPIC")
+def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None) -> None:
+    """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name.
+    Pass topic to send to someone else's ntfy name (app users' price notifications)."""
+    topic = topic or env("NTFY_TOPIC")
     if not topic:
         raise RuntimeError("Push not configured: set NTFY_TOPIC")
     server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
