@@ -10,12 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "scan, outcomes, health, test-alert or preview"
+        description: "scan, outcomes, health, test-alert, preview or voices"
         default: "health"
       voice:
         description: "Call voice to try with test-alert"
         type: choice
-        options: ["saved setting", "casual", "professional"]
+        options: ["saved setting", "casual", "semi-casual", "professional"]
         default: "saved setting"
 
 concurrency:

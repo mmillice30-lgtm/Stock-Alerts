@@ -53,6 +53,7 @@ Bland credits. Turn off with `call: false` in `config.yaml`.
 | Voice | Best for | What you hear |
 |---|---|---|
 | `casual` | Casual day traders | A relaxed caller, everyday words, the short version |
+| `semi-casual` | In between | A relaxed caller who goes in depth on stock alerts and stays casual on the daily debrief |
 | `professional` | Experienced traders | A formal caller, trading terms, risk/reward, score breakdown and full signals |
 
 Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
@@ -102,6 +103,7 @@ python -m stockalerts.main loop      # leave running during market hours
 | `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
 | `debrief-preview` | Print the latest trading day's debrief without sending it |
 | `test-alert` | Send a sample alert to check delivery |
+| `voices` | List Bland's public voices and their IDs, for adding your own under `call_voices` |
 | `preview` | Print what a call would say about each watchlist stock right now, without calling |
 
 ## Data

@@ -42,11 +42,15 @@ alerts:
 
 # The voices you can pick for calls. Each sets the sound and how deep the explanation goes.
 #   voice: a Bland voice (Matthew, River, Karen) or any voice ID from your Bland account
-#   style: casual (everyday words, short) or professional (trading terms, full detail)
+#   style: casual (everyday words, short), professional (trading terms, full detail), or
+#          semi-casual (relaxed but in depth on stock alerts, casual on the daily debrief)
 call_voices:
   casual:
     voice: River
     style: casual
+  semi-casual:
+    voice: f04af0e5-1a80-48a9-b02d-52f30d417cfa   # Willow: warm and clear
+    style: semi-casual
   professional:
     voice: Matthew
     style: professional
