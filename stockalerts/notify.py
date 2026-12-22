@@ -115,6 +115,14 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         raise RuntimeError(f"Bland refused the call: {r.json().get('message')}")
 
 
+def public_voices() -> list[dict]:
+    """Bland's own recommended voices. Leaves out private clones, since the output lands in public logs."""
+    r = requests.get("https://api.bland.ai/v1/voices", headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
+    r.raise_for_status()
+    return [v for v in r.json().get("voices", [])
+            if v.get("public") and not v.get("user_id") and "Bland Curated" in (v.get("tags") or [])]
+
+
 def send_call(alert, body: str, cfg: dict | None = None, move: movereason.MoveReason | None = None) -> None:
     move = move or movereason.MoveReason()
     spoken = voices.trade_opening(alert, move.spoken, voices.current(cfg).style)

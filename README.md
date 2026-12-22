@@ -102,6 +102,7 @@ python -m stockalerts.main loop      # leave running during market hours
 | `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
 | `debrief-preview` | Print the latest trading day's debrief without sending it |
 | `test-alert` | Send a sample alert to check delivery |
+| `voices` | List Bland's public voices and their IDs, for adding your own under `call_voices` |
 | `preview` | Print what a call would say about each watchlist stock right now, without calling |
 
 ## Data
