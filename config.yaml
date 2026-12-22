@@ -40,6 +40,13 @@ alerts:
   sms: false                   # real text via Twilio; costs money, turn on only once approved
   email: false                 # set SMTP_* secrets, then turn on
 
+debrief:                       # daily wrap-up after the market closes
+  enabled: true
+  time: close                  # "close" = 5 minutes after the closing bell, or a time like "6:30 PM"
+  timezone: America/Denver     # the zone for the time above and for times in the debrief
+  send_by: [push]              # push (free), call (uses Bland credits), email; any mix
+  app_url: https://mmillice30-lgtm.github.io/Stock-Alerts/app/   # opens when the notification is tapped
+
 # Every alert is always logged to logs/alerts.csv in the repo.
 # It is also copied to a Google Sheet if Google credentials are set.
 sheet:

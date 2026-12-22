@@ -80,6 +80,12 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 .srow b{font-family:"Space Grotesk";font-size:18px}
 .three{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
 @media(max-width:480px){.three{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#debrief{border:1px solid var(--line);border-radius:12px;background:var(--zone);margin-top:18px;padding:4px 16px}
+#debrief[hidden]{display:none}
+#debrief summary{cursor:pointer;font-family:"Space Grotesk",Inter,sans-serif;font-size:20px;font-weight:600;min-height:44px;padding:8px 0}
+#debrief .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 24px;padding-bottom:12px}
+#debrief h3{font-size:15px;margin:8px 0 4px}
+#debrief ul{margin:0;padding-left:18px;font-size:14px}#debrief li{margin-bottom:6px}
 #status{font-size:13px;color:var(--mute);padding:8px 0 0}
 @media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--blue)}}
 </style>
@@ -92,6 +98,7 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 <section class="stats" id="stats"></section>
 <main class="wrap">
   <div id="status">Loading your alerts…</div>
+  <details id="debrief" open hidden><summary></summary><div class="cols"></div></details>
   <div class="bar"><h2 id="listTitle">Alerts</h2>
     <div class="tabs" role="group" aria-label="Show">
       <button data-f="all" aria-pressed="true">All</button>
@@ -225,6 +232,24 @@ async function loadAlerts(){
   render();
 }
 
+// The latest end-of-day debrief. Lines about the person's own stocks are tagged.
+let debrief = null;
+async function loadDebrief(){
+  try {
+    const r = await fetch("../logs/debrief.json?t=" + Date.now(), {cache: "no-store"});
+    if (r.ok) debrief = await r.json();
+  } catch {}
+  drawDebrief();
+}
+function drawDebrief(){
+  if (!debrief?.sections) return;
+  const mine = myTickers(), box = $("debrief");
+  box.querySelector("summary").textContent = debrief.title;
+  box.querySelector(".cols").innerHTML = debrief.sections.filter(x => x.items.length).map(x => `<section><h3>${esc(x.heading)}</h3><ul>${
+    x.items.map(i => `<li>${esc(i.text)}${mine.has(i.ticker) ? ' <span class="mytag">Your stock</span>' : ""}</li>`).join("")}</ul></section>`).join("");
+  box.hidden = false;
+}
+
 function tradeFor(alertId){ return trades.find(t => t.alertId === alertId); }
 function pnl(t){
   const e = n(t.entry), x = n(t.exit); if (e == null || x == null) return null;
@@ -283,6 +308,7 @@ function manualCard(t){
 }
 
 function render(){
+  drawDebrief();
   const closed = trades.map(pnl).filter(Boolean);
   const wins = closed.filter(p => p.per > 0).length;
   const totalUsd = closed.reduce((s,p) => s + (p.total ?? 0), 0);
@@ -446,8 +472,9 @@ if (CLOUD) startAuth();
 else { loadUserData(); $("where").textContent = "Your stocks and trades are saved only on this device. Nothing you enter is sent anywhere."; }
 render();
 loadAlerts();
-setInterval(loadAlerts, 120000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAlerts(); });
+loadDebrief();
+setInterval(() => { loadAlerts(); loadDebrief(); }, 120000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden){ loadAlerts(); loadDebrief(); } });
 
 // Download / install
 let deferred = null;

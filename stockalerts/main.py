@@ -4,15 +4,19 @@
   python -m stockalerts.main loop        keep scanning every few minutes during market hours
   python -m stockalerts.main outcomes    fill in Outcome columns for open alerts
   python -m stockalerts.main health      check data feed and alert delivery settings
+  python -m stockalerts.main debrief     send the end-of-day debrief if it is due and not sent yet
+  python -m stockalerts.main debrief-wait     wait until the debrief is due (used by the workflow)
+  python -m stockalerts.main debrief-preview  print the debrief for today without sending it
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
 """
 import argparse
 import logging
+import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from . import alertlog, data, notify, outcomes, pricealerts, sheets
+from . import alertlog, data, debrief, notify, outcomes, pricealerts, sheets
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -90,6 +94,7 @@ def loop(cfg: dict) -> None:
             if now.hour >= 16 and now.weekday() < 5 and last_outcome_day != now.date():
                 update_outcomes(cfg)
                 last_outcome_day = now.date()
+            send_debrief(cfg)
         except Exception as e:
             log.exception("scan failed: %s", e)
         time.sleep(max(30, interval - (time.time() - start)))
@@ -122,6 +127,42 @@ def update_outcomes(cfg: dict) -> int:
                 updated += 1
     log.info("Outcomes updated: %d", updated)
     return updated
+
+
+def send_debrief(cfg: dict) -> None:
+    now = data.now_ny()
+    wait = debrief.seconds_until_due(cfg, now)
+    if wait != 0:
+        log.info("No debrief to send now")
+        return
+    update_outcomes(cfg)    # so today's alerts show how they ended
+    log.info("Debrief sent via %s", debrief.send(cfg, now))
+
+
+def wait_for_debrief(cfg: dict, max_wait: int = 150 * 60) -> bool:
+    """GitHub starts scheduled jobs late, so the job starts early and waits here for the exact time."""
+    wait = debrief.seconds_until_due(cfg, data.now_ny())
+    due = wait is not None and wait <= max_wait
+    if due:
+        log.info("Debrief due in %.0f minutes", wait / 60)
+        time.sleep(wait)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"due={'true' if due else 'false'}\n")
+    return due
+
+
+def preview_debrief(cfg: dict) -> None:
+    """Uses the last finished trading day, so it works at any hour."""
+    now = data.now_ny()
+    done = [day for day, close in debrief.sessions((now - timedelta(days=7)).date(), now.date()) if close <= now]
+
+    def bars_to(ticker):
+        bars = data.daily(ticker)
+        return bars[bars.index.date <= done[-1]]
+
+    d = debrief.build_live(cfg, done[-1], get_daily=bars_to)
+    print(f"{d.title}\n\n{d.text()}\n\nSPOKEN VERSION\n{d.spoken()}")
 
 
 def health(cfg: dict) -> bool:
@@ -158,7 +199,8 @@ def test_alert(cfg: dict) -> None:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
-    p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "test-alert"])
+    p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
+                                       "debrief-preview", "test-alert"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
@@ -172,6 +214,12 @@ def main(argv=None) -> int:
         update_outcomes(cfg)
     elif args.command == "health":
         return 0 if health(cfg) else 1
+    elif args.command == "debrief":
+        send_debrief(cfg)
+    elif args.command == "debrief-wait":
+        wait_for_debrief(cfg)
+    elif args.command == "debrief-preview":
+        preview_debrief(cfg)
     elif args.command == "test-alert":
         test_alert(cfg)
     return 0

@@ -86,6 +86,8 @@ python -m stockalerts.main loop      # leave running during market hours
 | `loop` | Scan every few minutes; fills in outcomes after the close |
 | `outcomes` | Mark open alerts in the log as Target hit / Stopped out / Closed at end of day |
 | `health` | Check the data feed and alert settings |
+| `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
+| `debrief-preview` | Print the latest trading day's debrief without sending it |
 | `test-alert` | Send a sample alert to check delivery |
 
 ## Data
@@ -108,6 +110,18 @@ List prices in `price_alerts.txt`, one per line, like `AAPL above 250` or
 `TSLA below 180 optional note`. During market hours the app checks them on every
 scan and calls/notifies you when one is crossed. Each line fires once (recorded in
 `logs/price_alerts_fired.csv`); change the price to reuse it.
+
+## Daily debrief
+After each trading day you get one wrap-up: what the market and your watchlist did and
+how the day's alerts ended, what to look out for (new highs and lows, stretched or
+oversold stocks, unusual volume), and what to prepare for next (big economic reports,
+earnings, early closes and holidays, price alerts that are close to firing).
+
+Set it under `debrief` in `config.yaml`. `time: close` sends it 5 minutes after the
+closing bell, including on early-close days. Or pick a time like `"6:30 PM"`, in the
+`timezone` you set; anything from the close to 9 PM Mountain works. `send_by` takes any mix of `push`, `call` and
+`email`. The latest debrief also shows at the top of the Trade log app. The time applies
+to the phone set up in this repo; a separate time for each app user needs accounts.
 
 ## Accounts (log in / sign up)
 The app supports real accounts through Supabase (free plan). Create a project, run
