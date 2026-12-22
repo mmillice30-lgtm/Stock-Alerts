@@ -41,6 +41,9 @@ All the thresholds and the watchlist are in `config.yaml`.
 
 ### 1b. Phone calls (Bland AI)
 An AI voice calls you, reads the alert, and can explain the reasons if you ask.
+Each call also says why: the main chart signals and a company fact for a trade alert, today's
+price change, and a recent Yahoo Finance headline when one fits. The headline is quoted with its
+source as a possible reason, not a confirmed one. If nothing fits, the call says so.
 Add `BLAND_API_KEY` (from https://app.bland.ai, API keys) and `ALERT_PHONE_TO`
 (your number with country code, like `+15551234567`) as secrets. Calls use your
 Bland credits. Turn off with `call: false` in `config.yaml`.
@@ -87,6 +90,7 @@ python -m stockalerts.main loop      # leave running during market hours
 | `outcomes` | Mark open alerts in the log as Target hit / Stopped out / Closed at end of day |
 | `health` | Check the data feed and alert settings |
 | `test-alert` | Send a sample alert to check delivery |
+| `preview` | Print what a call would say about each watchlist stock right now, without calling |
 
 ## Data
 Market data and fundamentals come free from Yahoo Finance via `yfinance`.
