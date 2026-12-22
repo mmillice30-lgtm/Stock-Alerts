@@ -157,3 +157,13 @@ def test_call_reads_the_debrief(cfg, monkeypatch):
     assert notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg) == ["push", "call"]
     spoken, kind = calls[0]
     assert kind == "debrief" and "daily debrief for Tuesday" in spoken and "2.5 times its normal" in spoken
+
+
+def test_reason_can_come_from_group_news(monkeypatch):
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 16, 5))
+    monkeypatch.setattr(data, "fundamentals", lambda t: {"shortName": "Upp Inc", "industry": "Semiconductors"})
+    monkeypatch.setattr(data, "news", lambda t: [{"content": {
+        "title": "Chip stocks sink as orders slow", "pubDate": "2026-12-22T17:00:00Z", "provider": {"displayName": "Wire"}}}])
+    look = debrief._reason_for(DAY, lambda t: bars())
+    assert look("UPP", -3.0) == "Possible reason, from Wire: Chip stocks sink as orders slow"
+    assert look("UPP", 3.0) is None
