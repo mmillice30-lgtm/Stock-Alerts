@@ -8,7 +8,7 @@ import logging
 import re
 from dataclasses import dataclass
 
-from . import movereason
+from . import movereason, names
 from .config import env
 
 log = logging.getLogger(__name__)
@@ -113,13 +113,19 @@ def trade_opening(a, move_spoken: str, style: str) -> str:
     return " ".join(p for p in (*text, move_spoken) if p)
 
 
+def _who(a) -> str:
+    """Company name with its ticker, or one of them when they're the same (AMD) or the name is unknown."""
+    name = names.name_for(a.ticker)
+    return a.ticker if name.upper() == a.ticker.upper() else names.label(a.ticker)
+
+
 def _casual(a) -> list[str]:
     if a.direction == "long":
         idea, stop = "looks like a possible buy", "drops to"
     else:
         idea, stop = "looks like it could fall, so it's a possible short", "climbs to"
     return [
-        f"Hey, quick stock alert. {a.ticker} {idea} around {a.entry:.2f}.",
+        f"Hey, quick stock alert. {_who(a)} {idea} around {a.entry:.2f}.",
         f"If it {stop} {a.stop:.2f}, that's the point to get out. The goal is {a.target:.2f}.",
         f"The app scores this one {a.confidence:.0f} out of 100.",
         movereason.spoken_signals(a.reason),
@@ -143,7 +149,7 @@ def _semi_casual(a) -> list[str]:
     tech, fund = _readings(a)
     tech = tech.replace("VWAP", "VWAP, the day's average price", 1)
     return [
-        f"Hey, stock alert on {a.ticker}, and here's the full picture. It's a {idea}, on this setup: {a.setup}.",
+        f"Hey, stock alert on {_who(a)}, and here's the full picture. It's a {idea}, on this setup: {a.setup}.",
         f"Entry is around {a.entry:.2f}. If it {stop} {a.stop:.2f}, that's the point to get out. The goal is {a.target:.2f}.",
         f"You'd be risking {risk:.2f} a share ({risk / a.entry:.1%}){reward}.",
         f"The app scores it {a.confidence:.0f} out of 100: {a.technical_score:.0f} for the chart "
@@ -158,7 +164,7 @@ def _professional(a) -> list[str]:
     ratio = f", reward to risk {abs(a.target - a.entry) / risk:.1f} to 1" if risk else ""
     tech, fund = _readings(a)
     return [
-        f"Trade alert. {a.direction.capitalize()} {a.ticker}, {a.setup}.",
+        f"Trade alert. {a.direction.capitalize()} {_who(a)}, {a.setup}.",
         f"Entry {a.entry:.2f}, stop {a.stop:.2f}, target {a.target:.2f}.",
         f"Risk is {risk:.2f} per share, {risk / a.entry:.1%}{ratio}.",
         f"Confidence {a.confidence:.0f}: technical {a.technical_score:.0f}, fundamental {a.fundamental_score:.0f}.",

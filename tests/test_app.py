@@ -463,3 +463,14 @@ def test_company_names():
     from stockalerts import names
     assert names.label("aapl") == "Apple (AAPL)"
     assert names._clean("Foo Holdings, Inc.") == "Foo"
+
+
+def test_calls_say_the_company_name(cfg):
+    from stockalerts import voices
+    a = strategy.evaluate("AAPL", make_bars(), make_daily(), STRONG_INFO, cfg)
+    for style in voices.STYLES:
+        assert "Apple (AAPL)" in voices.trade_opening(a, "", style)[:60]
+    a.ticker = "AMD"
+    assert "AMD (AMD)" not in voices.trade_opening(a, "", "casual")
+    a.ticker = "ZZZZ"       # no known name
+    assert "ZZZZ looks like" in voices.trade_opening(a, "", "casual")
