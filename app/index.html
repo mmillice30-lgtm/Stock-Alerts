@@ -11,6 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Trade log">
 <title>Trade log</title>
+<script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -66,6 +67,19 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .note{font-size:13px;color:var(--mute);margin:0}
 .foot{padding-bottom:32px}.foot p{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px;margin:0}
+#auth{position:fixed;inset:0;z-index:50;background:var(--blue);display:grid;place-items:center;padding:16px;overflow:auto}
+#auth[hidden]{display:none}
+.abox{background:var(--bg);color:var(--ink);border-radius:16px;padding:24px;width:min(420px,100%);display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.abox h1{font-size:34px;color:var(--blue)}
+.err{color:var(--down);font-size:14px;margin:0;min-height:1em}
+.link{background:none;border:0;color:var(--blue);padding:0;min-height:44px;text-decoration:underline}
+.mine{border-color:var(--blue);box-shadow:inset 4px 0 0 var(--blue)}
+.mytag{font-size:12px;font-weight:600;color:#fff;background:var(--blue);padding:2px 8px;border-radius:99px}
+#stocklist{display:grid;gap:8px;max-height:45vh;overflow:auto}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.srow b{font-family:"Space Grotesk";font-size:18px}
+.three{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+@media(max-width:480px){.three{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 #status{font-size:13px;color:var(--mute);padding:8px 0 0}
 @media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--blue)}}
 </style>
@@ -73,7 +87,7 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 <body>
 <header><div class="wrap">
   <div><h1>Trade log</h1><p>Day-trade alerts from an automated stock scanner. Mark the prices you actually got.</p></div>
-  <div class="hbtns"><button id="install" class="ghost" hidden>Download app</button><button id="add">+ Add trade</button></div>
+  <div class="hbtns"><button id="install" class="ghost" hidden>Download app</button><button id="mystocks" class="ghost">My stocks</button><button id="add">+ Add trade</button><button id="logout" class="ghost" hidden>Log out</button></div>
 </div></header>
 <section class="stats" id="stats"></section>
 <main class="wrap">
@@ -83,11 +97,39 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
       <button data-f="all" aria-pressed="true">All</button>
       <button data-f="open" aria-pressed="false">Not marked</button>
       <button data-f="taken" aria-pressed="false">My trades</button>
+      <button data-f="mine" aria-pressed="false">My stocks</button>
     </div>
   </div>
   <div id="list"></div>
 </main>
 <footer class="wrap foot"><p>Alerts come from an automated scanner that combines technical and fundamental signals. They are information only, not financial advice. Trading can lose money; do your own research. <span id="where"></span></p></footer>
+
+<section id="auth" hidden aria-label="Log in">
+  <form class="abox" id="authform">
+    <h1>Trade log</h1>
+    <p class="note" id="authsub" style="margin:0">Log in to see stock alerts and track your trades.</p>
+    <label>Email<input id="a_email" type="email" autocomplete="email" required></label>
+    <label>Password<input id="a_pass" type="password" autocomplete="current-password" minlength="6" required></label>
+    <p class="err" id="a_err" role="alert"></p>
+    <button class="pri" id="a_go" type="submit">Log in</button>
+    <p class="note" style="margin:0"><span id="a_q">New here?</span> <button type="button" class="link" id="a_toggle">Create an account</button></p>
+    <p class="note" style="margin:0"><button type="button" class="link" id="a_reset">Forgot password?</button></p>
+  </form>
+</section>
+
+<dialog id="sdlg"><form id="sfrm" method="dialog">
+  <h2>My stocks</h2>
+  <p class="note">Add the stocks you own or want to follow. Alerts on these get highlighted.</p>
+  <div class="three">
+    <label>Ticker<input id="s_t" autocomplete="off" placeholder="AAPL" style="text-transform:uppercase"></label>
+    <label>Shares<input id="s_n" type="number" step="any" inputmode="decimal" placeholder="Optional"></label>
+    <label>Buy price<input id="s_p" type="number" step="0.01" inputmode="decimal" placeholder="Optional"></label>
+    <button type="button" class="pri" id="s_add">Add</button>
+  </div>
+  <p class="err" id="s_err"></p>
+  <div id="stocklist"></div>
+  <div class="row" style="justify-content:flex-end"><button class="pri" id="s_done">Done</button></div>
+</form></dialog>
 
 <dialog id="ios"><form method="dialog"><h2>Download to your iPhone</h2><p>Tap the <b>Share</b> button at the bottom of Safari, then <b>Add to Home Screen</b>. Trade log then opens like a normal app.</p><div class="row" style="justify-content:flex-end"><button class="pri">Got it</button></div></form></dialog>
 <dialog id="dlg"><form id="frm" method="dialog">
@@ -121,9 +163,32 @@ const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined,{
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
-const LKEY = "tradelog.trades.v1";
-const readLocal = () => { try { return JSON.parse(localStorage.getItem(LKEY) || "[]"); } catch { return []; } };
-const writeLocal = list => { try { localStorage.setItem(LKEY, JSON.stringify(list)); return true; } catch { return false; } };
+let stocks = [];
+const CFG = window.TRADELOG_CONFIG || {};
+const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+let sb = null, session = null;
+const LKEY = "tradelog.trades.v1", SKEY = "tradelog.stocks.v1";
+const readJSON = k => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } };
+const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const myTickers = () => new Set(stocks.map(x => x.ticker));
+
+// Save the signed-in person's stocks and trades (cloud), or keep them on this device.
+async function persist(){
+  if (CLOUD && session){
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, updated_at: new Date().toISOString() });
+    if (error) throw new Error(error.message);
+  } else {
+    if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
+  }
+}
+async function loadUserData(){
+  if (CLOUD && session){
+    const { data, error } = await sb.from("user_data").select("stocks,trades").eq("user_id", session.user.id).maybeSingle();
+    if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
+    stocks = data?.stocks || []; trades = data?.trades || [];
+  } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
+  render();
+}
 
 // Minimal CSV parser (handles quoted fields with commas, quotes and newlines)
 function parseCSV(text){
@@ -196,8 +261,9 @@ function alertCard(a){
   const t = tradeFor(a.id);
   const side = a.direction === "short" ? "Short" : "Buy";
   const outcome = a.outcome && a.outcome !== "Open" ? ` · App result: ${esc(a.outcome)}` : "";
-  return `<article class="card">
-    <div class="top"><span class="tk">${esc(a.ticker)}</span><span class="tag ${a.direction === "short" ? "short" : "long"}">${side} · conf ${esc(a.confidence)}</span></div>
+  const mine = myTickers().has(a.ticker);
+  return `<article class="card${mine ? " mine" : ""}">
+    <div class="top"><span class="tk">${esc(a.ticker)}${mine ? ' <span class="mytag">Your stock</span>' : ""}</span><span class="tag ${a.direction === "short" ? "short" : "long"}">${side} · conf ${esc(a.confidence)}</span></div>
     <div class="meta">${esc(a.time)} ET · ${esc(a.setup)}${outcome}</div>
     ${levels(a, t)}
     ${plLine(t)}
@@ -233,10 +299,12 @@ function render(){
 
   let cards = [];
   const sortedAlerts = [...alerts].sort((a,b) => String(b.time).localeCompare(String(a.time)));
-  if (filter !== "taken") cards = sortedAlerts.filter(a => filter === "all" || !tradeFor(a.id)).map(alertCard);
+  const mine = myTickers();
+  if (filter === "mine") cards = sortedAlerts.filter(a => mine.has(a.ticker)).map(alertCard);
+  else if (filter !== "taken") cards = sortedAlerts.filter(a => filter === "all" || !tradeFor(a.id)).map(alertCard);
   if (filter === "taken") cards = sortedAlerts.filter(a => tradeFor(a.id)).map(alertCard);
-  if (filter !== "open") cards = cards.concat(trades.filter(t => !t.alertId).sort((a,b) => String(b.date).localeCompare(String(a.date))).map(manualCard));
-  $("list").innerHTML = cards.join("") || `<div class="empty">${filter === "all" ? "No alerts yet. They appear here as the scanner finds trades. You can still add your own with + Add trade." : "Nothing here yet."}</div>`;
+  if (filter !== "open" && filter !== "mine") cards = cards.concat(trades.filter(t => !t.alertId).sort((a,b) => String(b.date).localeCompare(String(a.date))).map(manualCard));
+  $("list").innerHTML = cards.join("") || `<div class="empty">${filter === "all" ? "No alerts yet. They appear here as the scanner finds trades. You can still add your own with + Add trade." : (filter === "mine" ? (stocks.length ? "No alerts on your stocks yet." : "Add your stocks with the My stocks button to see their alerts here.") : "Nothing here yet.")}</div>`;
 }
 
 function openForm(t, a){
@@ -267,14 +335,99 @@ async function save(e){
     updatedAt: new Date().toISOString(),
   };
   const id = editing.id || (doc.alertId ? "a_" + doc.alertId : "m_" + Date.now().toString(36));
-  const list = readLocal().filter(t => t.id !== id); list.push({id, ...doc});
-  if (!writeLocal(list)){ $("fhint").textContent = "Couldn't save: this browser won't store data (private mode?)."; return; }
-  trades = list; render(); $("dlg").close(); $("frm").reset();
+  const before = trades;
+  trades = trades.filter(t => t.id !== id).concat([{id, ...doc}]);
+  $("save").disabled = true;
+  try { await persist(); render(); $("dlg").close(); $("frm").reset(); }
+  catch (err){ trades = before; $("fhint").textContent = "Couldn't save: " + err.message; }
+  finally { $("save").disabled = false; }
 }
 
-function del(){
+async function del(){
   if (!editing?.id) return;
-  trades = readLocal().filter(t => t.id !== editing.id); writeLocal(trades); render(); $("dlg").close();
+  const before = trades; trades = trades.filter(t => t.id !== editing.id);
+  try { await persist(); render(); $("dlg").close(); }
+  catch (err){ trades = before; $("fhint").textContent = "Couldn't delete: " + err.message; }
+}
+
+// ---- My stocks ----
+function drawStocks(){
+  $("stocklist").innerHTML = stocks.length ? stocks.map((x, i) => `<div class="srow"><span><b>${esc(x.ticker)}</b>
+    <span class="meta">${x.shares != null ? esc(x.shares) + " shares" : ""}${x.price != null ? " @ " + Number(x.price).toFixed(2) : ""}</span></span>
+    <button type="button" data-rm="${i}" aria-label="Remove ${esc(x.ticker)}">Remove</button></div>`).join("")
+    : `<p class="note">No stocks yet. Add your first one above.</p>`;
+}
+function openStocks(){ $("s_err").textContent = ""; drawStocks(); $("sdlg").showModal(); setTimeout(() => $("s_t").focus(), 30); }
+async function addStock(){
+  const t = $("s_t").value.trim().toUpperCase().replace(/[^A-Z.\-]/g, "");
+  if (!t){ $("s_err").textContent = "Type a ticker, like AAPL."; return; }
+  const before = stocks;
+  stocks = stocks.filter(x => x.ticker !== t).concat([{ ticker: t, shares: n($("s_n").value), price: n($("s_p").value) }]);
+  try { await persist(); $("s_t").value = $("s_n").value = $("s_p").value = ""; $("s_err").textContent = ""; drawStocks(); render(); $("s_t").focus(); }
+  catch (err){ stocks = before; $("s_err").textContent = "Couldn't save: " + err.message; }
+}
+$("mystocks").addEventListener("click", openStocks);
+$("s_add").addEventListener("click", addStock);
+$("s_t").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); addStock(); } });
+$("s_done").addEventListener("click", e => { e.preventDefault(); $("sdlg").close(); });
+$("stocklist").addEventListener("click", async e => {
+  const b = e.target.closest("[data-rm]"); if (!b) return;
+  const before = stocks; stocks = stocks.filter((_, i) => i !== +b.dataset.rm);
+  try { await persist(); drawStocks(); render(); } catch (err){ stocks = before; $("s_err").textContent = "Couldn't remove: " + err.message; }
+});
+
+// ---- Log in / sign up (Supabase) ----
+let signup = false;
+function authMode(up){
+  signup = up;
+  $("a_go").textContent = up ? "Create account" : "Log in";
+  $("a_q").textContent = up ? "Already have an account?" : "New here?";
+  $("a_toggle").textContent = up ? "Log in" : "Create an account";
+  $("a_pass").autocomplete = up ? "new-password" : "current-password";
+  $("authsub").textContent = up ? "Create a free account to track your stocks and trades on any device." : "Log in to see stock alerts and track your trades.";
+  $("a_err").textContent = "";
+}
+$("a_toggle").addEventListener("click", () => authMode(!signup));
+$("authform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = $("a_email").value.trim(), password = $("a_pass").value;
+  $("a_go").disabled = true; $("a_err").textContent = "";
+  try {
+    const res = signup ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split("#")[0] } })
+                       : await sb.auth.signInWithPassword({ email, password });
+    if (res.error) throw res.error;
+    if (signup && !res.data.session){ authMode(false); $("a_err").textContent = "Check your email and tap the link to confirm, then log in."; }
+  } catch (err){ $("a_err").textContent = err.message || String(err); }
+  finally { $("a_go").disabled = false; }
+});
+$("a_reset").addEventListener("click", async () => {
+  const email = $("a_email").value.trim();
+  if (!email){ $("a_err").textContent = "Type your email first, then tap Forgot password."; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
+  $("a_err").textContent = error ? error.message : "We sent you a link to reset your password.";
+});
+$("logout").addEventListener("click", async () => { await sb?.auth.signOut(); });
+
+async function onSession(s){
+  const first = !session && s;
+  session = s;
+  $("auth").hidden = !!s;
+  $("logout").hidden = !s;
+  if (!s){ stocks = []; trades = []; render(); authMode(false); return; }
+  $("logout").textContent = "Log out";
+  $("where").textContent = `Signed in as ${s.user.email}. Your stocks and trades are private to your account.`;
+  await loadUserData();
+  if (first && !stocks.length) openStocks();
+}
+function loadScript(src){ return new Promise((ok, bad) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el); }); }
+async function startAuth(){
+  $("auth").hidden = false;
+  try { await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0/dist/umd/supabase.js"); }
+  catch { $("a_err").textContent = "Couldn't reach the sign-in service. Check your connection and reload."; return; }
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  const { data } = await sb.auth.getSession();
+  await onSession(data.session);
+  sb.auth.onAuthStateChange((_ev, s) => { if ((s?.user?.id) !== (session?.user?.id)) onSession(s); });
 }
 
 document.addEventListener("click", e => {
@@ -289,8 +442,8 @@ $("del").addEventListener("click", del);
 $("frm").addEventListener("submit", save);
 
 
-trades = readLocal();
-$("where").textContent = "Your trades are saved only on this device. Nothing you enter is sent anywhere.";
+if (CLOUD) startAuth();
+else { loadUserData(); $("where").textContent = "Your stocks and trades are saved only on this device. Nothing you enter is sent anywhere."; }
 render();
 loadAlerts();
 setInterval(loadAlerts, 120000);

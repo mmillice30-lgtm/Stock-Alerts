@@ -108,3 +108,10 @@ List prices in `price_alerts.txt`, one per line, like `AAPL above 250` or
 `TSLA below 180 optional note`. During market hours the app checks them on every
 scan and calls/notifies you when one is crossed. Each line fires once (recorded in
 `logs/price_alerts_fired.csv`); change the price to reuse it.
+
+## Accounts (log in / sign up)
+The app supports real accounts through Supabase (free plan). Create a project, run
+`supabase/setup.sql` in its SQL Editor, then put the project URL and anon public key
+in `app/config.js`. In Supabase > Authentication > URL Configuration, set Site URL to
+the app's address. With `config.js` left empty, the app runs without accounts and
+saves everything on each device.
