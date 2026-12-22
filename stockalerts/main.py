@@ -165,6 +165,12 @@ def preview(cfg: dict) -> None:
             print(f"{ticker}: no price ({e})")
             continue
         print(f"{ticker}: {movereason.explain(ticker, price).spoken}")
+        try:
+            for item in data.news(ticker):
+                c = item.get("content") or {}
+                print(f"    headline seen: {c.get('pubDate')} {c.get('title')}")
+        except Exception as e:
+            print(f"    headlines unavailable: {e}")
 
 
 def main(argv=None) -> int:
