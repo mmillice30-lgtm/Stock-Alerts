@@ -39,6 +39,8 @@ jobs:
       - name: Run
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
           CALL_VOICE: ${{ inputs.voice != 'saved setting' && inputs.voice || '' }}
           ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}

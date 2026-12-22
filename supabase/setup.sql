@@ -8,6 +8,11 @@ create table if not exists public.user_data (
   updated_at timestamptz not null default now()
 );
 
+-- Where each person's price notifications go (their private ntfy name).
+alter table public.user_data add column if not exists notify_topic text;
+-- Phone number asked for at sign-up (private: only the user can read it).
+alter table public.user_data add column if not exists phone text;
+
 alter table public.user_data enable row level security;
 
 drop policy if exists "read own data" on public.user_data;

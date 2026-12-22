@@ -18,7 +18,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, notify, outcomes, pricealerts, sheets
+from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, sheets, userprices
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -36,7 +36,12 @@ def check_price_alerts(cfg: dict, now, force: bool = False) -> list:
             return None
         return float(bars["Close"].iloc[-1])
 
-    return pricealerts.check(cfg, price, now, lambda title, text, t, p: notify.deliver_message(title, text, t, cfg, p))
+    hits = pricealerts.check(cfg, price, now, lambda title, text, t, p: notify.deliver_message(title, text, t, cfg, p))
+    try:  # app users' own "Notify me at" prices (needs the Supabase secrets)
+        userprices.check(price, lambda topic, title, body, t: notify.send_push(title, body, t, topic=topic), now)
+    except Exception as e:
+        log.error("app users' price notifications failed: %s", e)
+    return hits
 
 
 def scan(cfg: dict, force: bool = False) -> list[Alert]:
@@ -63,8 +68,9 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
             bars = data.intraday(ticker, cfg["scan"]["intraday_interval"])
             if bars.empty or (not force and not data.is_trading_day(bars, now)):
                 continue
-            alert = evaluate(ticker, bars, data.daily(ticker), data.fundamentals(ticker), cfg,
-                             now=now.replace(tzinfo=None))
+            info = data.fundamentals(ticker)
+            names.name_for(ticker, info)  # remember the company name for alerts and the app
+            alert = evaluate(ticker, bars, data.daily(ticker), info, cfg, now=now.replace(tzinfo=None))
         except Exception as e:
             log.warning("%s skipped: %s", ticker, e)
             continue
