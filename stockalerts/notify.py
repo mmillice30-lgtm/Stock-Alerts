@@ -87,7 +87,7 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
-    voice = voices.current(cfg)
+    voice = voices.current(cfg, kind)
     task = (
         voice.instructions
         + f"Read the {kind}, then offer to repeat it or explain it. "

@@ -15,7 +15,7 @@ on:
       voice:
         description: "Call voice to try with test-alert"
         type: choice
-        options: ["saved setting", "casual", "professional"]
+        options: ["saved setting", "casual", "semi-casual", "professional"]
         default: "saved setting"
 
 concurrency:

@@ -379,3 +379,31 @@ def test_voice_settings(cfg, monkeypatch):
     monkeypatch.setenv("CALL_VOICE", "professional")
     assert voices.current(cfg).style == "professional"
     assert voices.current(None).style == "casual"
+
+
+def test_semi_casual_is_deep_on_alerts_and_casual_on_the_debrief(cfg, bland):
+    from stockalerts import voices
+    cfg["alerts"]["call_voice"] = "semi-casual"
+    assert voices.problems(cfg) == []
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    notify.send_call(a, "body", cfg)
+    notify.place_call("Here is your daily debrief.", "body", cfg, kind="debrief")
+    alert, debrief = bland
+    said = alert["first_sentence"]
+    assert said.startswith("Hey, stock alert on ABC") and "EMA" in said and "2.0 times that" in said
+    assert "go in depth" in alert["task"]
+    assert "Avoid trading jargon" in debrief["task"] and "go in depth" not in debrief["task"]
+    assert alert["voice"] == debrief["voice"] != "River"
+    assert alert["max_duration"] == 5 and debrief["max_duration"] == 3
+
+
+def test_voice_list_leaves_out_private_clones(monkeypatch):
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"voices": [{"name": "Willow", "public": True, "user_id": None, "tags": ["Bland Curated"]},
+                               {"name": "MyClone", "public": False, "user_id": "u", "tags": ["cloned"]}]}
+    monkeypatch.setattr(notify.requests, "get", lambda url, headers, timeout: R())
+    assert [v["name"] for v in notify.public_voices()] == ["Willow"]

@@ -53,6 +53,7 @@ Bland credits. Turn off with `call: false` in `config.yaml`.
 | Voice | Best for | What you hear |
 |---|---|---|
 | `casual` | Casual day traders | A relaxed caller, everyday words, the short version |
+| `semi-casual` | In between | A relaxed caller who goes in depth on stock alerts and stays casual on the daily debrief |
 | `professional` | Experienced traders | A formal caller, trading terms, risk/reward, score breakdown and full signals |
 
 Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
