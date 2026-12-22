@@ -1,0 +1,371 @@
+"""End-of-day debrief: what happened today, what to look out for, what to prepare for next.
+
+The time comes from config.yaml (debrief.time): "close" means just after the market
+closes, otherwise a clock time in debrief.timezone. It goes out once per trading day.
+"""
+import csv
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from . import alertlog, data, movereason, notify, pricealerts
+from . import technicals as ta
+from .config import ROOT
+
+log = logging.getLogger(__name__)
+LATEST_PATH = ROOT / "logs" / "debrief.json"       # shown in the web app
+SENT_PATH = ROOT / "logs" / "debriefs_sent.csv"    # stops a second debrief on the same day
+SETTLE = timedelta(minutes=5)                      # let closing prices settle
+LATEST_SEND = time(23, 0)                          # Eastern; keeps it on the same trading day
+PUSH_LIMIT = 3800                                  # ntfy turns longer messages into attachments
+INDEXES = [("SPY", "S&P 500"), ("QQQ", "Nasdaq 100"), ("DIA", "Dow")]
+
+# Scheduled US reports that tend to move the whole market: pattern in Yahoo's name -> plain name
+BIG_EVENTS = [
+    (r"\bfed funds|\bfomc\b|fed.*(rate|minutes)", "Federal Reserve news"),
+    (r"\bcore cpi|\bcpi\b", "consumer inflation (CPI)"),
+    (r"non-?farm payroll|unemployment rate", "monthly jobs report"),
+    (r"\bpce\b.*price|\bpce price", "PCE inflation, the Fed's favorite gauge"),
+    (r"\bppi\b", "producer prices (PPI)"),
+    (r"^gdp\b", "economic growth (GDP)"),
+    (r"^retail sales", "retail sales"),
+    (r"initial jobless", "weekly jobless claims"),
+    (r"ism .*pmi", "ISM business survey"),
+    (r"consumer confidence", "consumer confidence"),
+]
+
+
+# ---- When to send ----
+
+def parse_time(value) -> time | None:
+    """'close' -> None. Accepts '4:30 PM', '16:30', '4 pm'. A bare '6:30' means the evening."""
+    if value is None or str(value).strip().lower() in ("", "close", "market close"):
+        return None
+    if isinstance(value, int) and value >= 60:     # YAML reads an unquoted 16:30 as 990 minutes
+        value = f"{value // 60}:{value % 60:02d}"
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?(?:m\.?)?", str(value).strip().lower())
+    hour, minute = (int(m[1]), int(m[2] or 0)) if m else (99, 0)
+    if hour > 23 or minute > 59 or (m[3] and not 1 <= hour <= 12):
+        raise ValueError(f"debrief.time not understood: {value!r}. Use close, or a time like '4:30 PM'")
+    if m[3]:
+        hour = hour % 12 + (12 if m[3] == "p" else 0)
+    elif 1 <= hour < 12:
+        hour += 12
+    return time(hour, minute)
+
+
+def sessions(start: date, end: date) -> list[tuple[date, datetime]]:
+    """NYSE trading days and their closing times (Eastern), including holidays and early closes."""
+    import pandas_market_calendars as mcal
+    sched = mcal.get_calendar("NYSE").schedule(start, end)
+    return [(day.date(), row["market_close"].tz_convert(data.NY).to_pydatetime()) for day, row in sched.iterrows()]
+
+
+def due_at(cfg: dict, day: date) -> datetime | None:
+    """When the debrief should go out on `day` (Eastern), or None if the market is shut that day."""
+    today = sessions(day, day)
+    if not today:
+        return None
+    earliest = today[0][1] + SETTLE
+    chosen = parse_time(cfg["debrief"].get("time"))
+    if chosen is None:
+        return earliest
+    local = datetime.combine(day, chosen, ZoneInfo(cfg["debrief"]["timezone"])).astimezone(data.NY)
+    return min(max(local, earliest), datetime.combine(day, LATEST_SEND, data.NY))
+
+
+def already_sent(day: date) -> bool:
+    if not SENT_PATH.exists():
+        return False
+    with open(SENT_PATH, newline="") as f:
+        return any(r["Date"] == day.isoformat() for r in csv.DictReader(f))
+
+
+def seconds_until_due(cfg: dict, now: datetime) -> float | None:
+    """0 if it should go out now, None if there is nothing to send today."""
+    if not cfg.get("debrief", {}).get("enabled") or already_sent(now.date()):
+        return None
+    due = due_at(cfg, now.date())
+    return None if due is None else max(0.0, (due - now).total_seconds())
+
+
+# ---- What to say ----
+
+@dataclass
+class Item:
+    text: str
+    ticker: str = ""
+    personal: bool = False      # about Millice's own price alerts: sent to the phone, not shown in the public app
+    spoken: bool = True         # worth saying out loud on a call
+
+
+@dataclass
+class Debrief:
+    day: date
+    next_day: date
+    today: list[Item] = field(default_factory=list)
+    watch: list[Item] = field(default_factory=list)
+    prepare: list[Item] = field(default_factory=list)
+
+    @property
+    def title(self) -> str:
+        return f"Daily debrief: {self.day:%a %b} {self.day.day}"
+
+    @property
+    def next_label(self) -> str:
+        return "tomorrow" if (self.next_day - self.day).days == 1 else f"{self.next_day:%A}"
+
+    def sections(self):
+        return [("What happened today", self.today), ("Look out for", self.watch),
+                (f"Prepare for {self.next_label}", self.prepare)]
+
+    def text(self) -> str:
+        parts = [head.upper() + "\n" + "\n".join(f"- {i.text}" for i in items)
+                 for head, items in self.sections() if items]
+        out = "\n\n".join(parts)
+        while len(out.encode()) > PUSH_LIMIT:
+            out = out[:out.rindex("\n")]
+        return out
+
+    def spoken(self) -> str:
+        parts = [f"Here is your daily debrief for {self.day:%A}."]
+        for head, items in self.sections():
+            lines = [i.text.rstrip(".") for i in items if i.spoken][:4]
+            if lines:
+                parts.append(f"{head}. " + ". ".join(lines) + ".")
+        out = " ".join(parts + ["This is information only, not financial advice."])
+        out = re.sub(r" \(RSI \d+\)", "", out)
+        out = re.sub(r"([\d.]+)x its", r"\1 times its", out)
+        return re.sub(r"\bMT\b", "Mountain time", out)
+
+    def public_json(self) -> dict:
+        return {"date": self.day.isoformat(), "title": self.title, "sections": [
+            {"heading": head, "items": [{"text": i.text, "ticker": i.ticker} for i in items if not i.personal]}
+            for head, items in self.sections()]}
+
+
+@dataclass
+class Day:
+    """One stock's trading day, from daily bars."""
+    ticker: str
+    close: float
+    change: float               # percent
+    high: float
+    low: float
+    volume_x: float             # against its 20-day average
+    rsi: float
+    flags: list[str]
+
+
+def read_day(ticker: str, bars, day: date) -> Day | None:
+    """None when there is no bar for `day`, so stale prices are never reported as today's."""
+    if len(bars) < 21 or bars.index[-1].date() != day:
+        return None
+    close, prev = float(bars["Close"].iloc[-1]), float(bars["Close"].iloc[-2])
+    high, low = float(bars["High"].iloc[-1]), float(bars["Low"].iloc[-1])
+    avg_vol = float(bars["Volume"].iloc[-21:-1].mean())
+    vol_x = float(bars["Volume"].iloc[-1]) / avg_vol if avg_vol else 1.0
+    rsi = float(ta.rsi(bars["Close"]).iloc[-1])
+    flags = []
+    if len(bars) >= 200:
+        if high >= bars["High"].iloc[:-1].max():
+            flags.append("hit a new 52-week high")
+        elif low <= bars["Low"].iloc[:-1].min():
+            flags.append("hit a new 52-week low")
+    if len(bars) >= 51:
+        sma = bars["Close"].rolling(50).mean()
+        if close > sma.iloc[-1] and prev <= sma.iloc[-2]:
+            flags.append(f"closed back above its 50-day average ({sma.iloc[-1]:.2f})")
+        elif close < sma.iloc[-1] and prev >= sma.iloc[-2]:
+            flags.append(f"closed below its 50-day average ({sma.iloc[-1]:.2f})")
+    if vol_x >= 1.5:
+        flags.append(f"traded {vol_x:.1f}x its normal volume")
+    if rsi >= 70:
+        flags.append(f"looks stretched after its run-up (RSI {rsi:.0f}), so a pullback is more likely")
+    elif rsi <= 30:
+        flags.append(f"looks oversold (RSI {rsi:.0f}), so a bounce is more likely")
+    return Day(ticker, close, (close / prev - 1) * 100, high, low, vol_x, rsi, flags)
+
+
+def moved(pct: float) -> str:
+    return "was flat" if abs(pct) < 0.05 else f"{'rose' if pct > 0 else 'fell'} {abs(pct):.1f}%"
+
+
+def clock(when: datetime, tz: ZoneInfo) -> str:
+    local = when.astimezone(tz)
+    zone = {"America/Denver": "MT", "America/New_York": "ET", "America/Chicago": "CT",
+            "America/Los_Angeles": "PT"}.get(tz.key, local.strftime("%Z"))
+    return f"{local.strftime('%I:%M %p').lstrip('0')} {zone}"
+
+
+def big_events(rows, day: date, tz: ZoneInfo) -> list[Item]:
+    """rows: (name, region, time). Keeps the US reports that matter, one line per kind of report."""
+    found: dict[str, datetime] = {}
+    for name, region, when in rows:
+        if region != "US" or when.astimezone(data.NY).date() != day:
+            continue
+        for pattern, plain in BIG_EVENTS:
+            if re.search(pattern, name, re.I):
+                found[plain] = min(when, found.get(plain, when))
+                break
+    return [Item(f"{plain[0].upper() + plain[1:]} at {clock(when, tz)}, which can move the whole market")
+            for plain, when in sorted(found.items(), key=lambda kv: kv[1])][:4]
+
+
+def alert_results(records: list[dict], day: date) -> list[Item]:
+    rows = [r for r in records if str(r["Time (ET)"]).startswith(day.isoformat()) and r["Ticker"] != "TEST"]
+    if not rows:
+        return [Item("No trade alerts today")]
+    items = [Item(f"{len(rows)} trade alert{'s' if len(rows) != 1 else ''} today")]
+    for r in rows:
+        try:
+            result = f" ({float(r['Result %']):+.2f}%)"
+        except (TypeError, ValueError):
+            result = ""
+        items.append(Item(f"{r['Ticker']} alert at {float(r['Entry']):.2f}: "
+                          f"{(r['Outcome'] or 'Open').lower()}{result}", r["Ticker"], spoken=len(rows) <= 3))
+    return items
+
+
+def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records, rules, reason_for=None) -> Debrief:
+    """Put the debrief together. The get_* functions fetch data, so tests can pass fakes."""
+    tz = ZoneInfo(cfg["debrief"]["timezone"])
+    upcoming = sessions(day + timedelta(days=1), day + timedelta(days=10))
+    next_day, next_close = upcoming[0]
+    d = Debrief(day, next_day)
+
+    def safe(what, fn, default):
+        try:
+            return fn()
+        except Exception as e:
+            log.warning("debrief: %s unavailable: %s", what, e)
+            return default
+
+    def read(t):
+        return safe(t, lambda: read_day(t, get_daily(t), day), None)
+
+    # Today
+    market = [(name, x) for t, name in INDEXES if (x := read(t))]
+    stocks = [x for t in cfg["watchlist"] if (x := read(t))]
+    if not market or len(stocks) < len(cfg["watchlist"]) / 2:
+        raise RuntimeError("not enough of today's prices are available yet")
+    d.today.append(Item("Market: " + ", ".join(f"{name} {moved(x.change)}" for name, x in market)))
+    ranked = sorted(stocks, key=lambda x: x.change, reverse=True)
+    gainers = [x for x in ranked if x.change >= 0.5][:3]
+    losers = [x for x in reversed(ranked) if x.change <= -0.5][:3]
+    for x in gainers + losers:
+        why = safe(f"{x.ticker} news", lambda: reason_for(x.ticker, x.change), None) if reason_for and abs(x.change) >= 2 else None
+        d.today.append(Item(f"{x.ticker} {moved(x.change)} to {x.close:.2f}" + (f". {why}" if why else ""),
+                            x.ticker, spoken=x in (gainers[:1] + losers[:1])))
+    if not gainers and not losers:
+        d.today.append(Item("A quiet day: nothing on the watchlist moved more than half a percent"))
+    d.today += alert_results(records, day)
+
+    # Look out for
+    vix = safe("VIX", lambda: get_daily("^VIX"), None)
+    if vix is not None and len(vix) >= 2 and vix.index[-1].date() == day:
+        level, before = float(vix["Close"].iloc[-1]), float(vix["Close"].iloc[-2])
+        if level >= 20 or level / before >= 1.1:
+            d.watch.append(Item(f"Nerves are up: the VIX fear gauge is at {level:.0f} (was {before:.0f}). "
+                                "Expect bigger swings"))
+    flagged = sorted((x for x in stocks if x.flags), key=lambda x: (len(x.flags), abs(x.change)), reverse=True)
+    d.watch += [Item(f"{x.ticker} " + " and ".join(x.flags[:3]), x.ticker) for x in flagged[:5]]
+    if not d.watch:
+        d.watch.append(Item("No warning signs on the watchlist"))
+
+    # Prepare for the next session
+    gap = (next_day - day).days
+    if gap > 1 and not (day.weekday() == 4 and gap == 3):
+        d.prepare.append(Item(f"The market is closed until {next_day:%A, %B} {next_day.day}"))
+    if next_close.time() < data.MARKET_CLOSE:
+        d.prepare.append(Item(f"Short day: the market closes early, at {clock(next_close, tz)}"))
+    d.prepare += safe("economic calendar", lambda: big_events(get_events(next_day), next_day, tz), [])
+    soon = []
+    for t in cfg["watchlist"]:
+        for when in safe(f"{t} earnings", lambda: get_earnings(t), []):
+            if day <= when <= day + timedelta(days=7):
+                soon.append((when, t))
+                break
+    for when, t in sorted(soon):
+        if when == day:
+            text = f"{t} was due to report earnings today, so it may jump at the open"
+        elif when <= next_day:
+            text = f"{t} is due to report earnings {d.next_label}. Expect a big move either way"
+        else:
+            text = f"{t} earnings are coming up on {when:%A}"
+        d.prepare.append(Item(text, t))
+    prices = {x.ticker: x.close for x in stocks}
+    for rule in rules:
+        p = prices.get(rule.ticker)
+        if p and not pricealerts.crossed(rule, p) and abs(rule.price / p - 1) <= 0.03:
+            d.prepare.append(Item(f"{rule.ticker} is {abs(rule.price / p - 1):.1%} from your "
+                                  f"{rule.price:g} price alert", rule.ticker, personal=True))
+    spy = next((x for name, x in market if name == "S&P 500"), None)
+    if spy:
+        d.prepare.append(Item(f"Market levels: SPY above {spy.high:.2f} (today's high) is a sign of strength, "
+                              f"below {spy.low:.2f} (today's low) a sign of weakness", "SPY"))
+    return d
+
+
+# ---- Real data and delivery ----
+
+def _earnings_dates(ticker: str) -> list[date]:
+    import yfinance as yf
+    return sorted((yf.Ticker(ticker).calendar or {}).get("Earnings Date") or [])
+
+
+def _economic_events(day: date) -> list[tuple]:
+    import pandas as pd
+    import yfinance as yf
+    cal, rows = yf.Calendars(), []
+    for offset in range(0, 500, 100):       # Yahoo returns every country, 100 at a time
+        df = cal.get_economic_events_calendar(start=day, end=day + timedelta(days=1), limit=100, offset=offset)
+        for name, r in df.iterrows():
+            when = pd.Timestamp(r["Event Time"])
+            if pd.notna(when):
+                rows.append((str(name), r["Region"], (when.tz_localize("UTC") if when.tz is None else when).to_pydatetime()))
+        if len(df) < 100:
+            break
+    log.info("US reports on %s: %s", day, sorted({n for n, region, _ in rows if region == "US"}))
+    return rows
+
+
+def _reason_for(day: date, bars_for):
+    """Look up a headline that fits a stock's move, published between the previous close and now."""
+    def look(ticker: str, change: float) -> str | None:
+        before = [d.date() for d in bars_for(ticker).index if d.date() < day][-1]
+        info = data.fundamentals(ticker)
+        names = movereason.company_names(ticker, info)
+        h = movereason.pick_headline(data.news(ticker), ticker, names, change,
+                                     datetime.combine(before, data.MARKET_CLOSE, data.NY), data.now_ny(),
+                                     movereason.group_pattern(info))
+        return f"Possible reason, from {h.source}: {h.title}" if h and h.supports_move else None
+    return look
+
+
+def build_live(cfg: dict, day: date, get_daily=data.daily) -> Debrief:
+    fired = pricealerts.fired_keys()
+    return build(cfg, day, get_daily=get_daily, get_earnings=_earnings_dates, get_events=_economic_events,
+                 records=alertlog.CsvLog().records(),
+                 rules=[r for r in pricealerts.load_rules() if r.key not in fired],
+                 reason_for=_reason_for(day, get_daily))
+
+
+def send(cfg: dict, now: datetime) -> list[str]:
+    """Build today's debrief, publish it to the web app and send it. Raises if nothing got through."""
+    d = build_live(cfg, now.date())
+    LATEST_PATH.parent.mkdir(parents=True, exist_ok=True)
+    LATEST_PATH.write_text(json.dumps(d.public_json(), indent=1) + "\n")
+    sent = notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg)
+    if not sent:
+        raise RuntimeError("the debrief could not be delivered on any channel")
+    new = not SENT_PATH.exists()
+    with open(SENT_PATH, "a", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["Date", "Sent at (ET)", "Sent via"])
+        w.writerow([now.date().isoformat(), now.strftime("%Y-%m-%d %H:%M"), ", ".join(sent)])
+    return sent

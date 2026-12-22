@@ -1,0 +1,169 @@
+from datetime import date, datetime, time, timedelta, timezone
+
+import pandas as pd
+import pytest
+
+from stockalerts import data, debrief, notify
+from stockalerts import main as app
+from stockalerts import pricealerts as pa
+from stockalerts.config import load_config
+
+DAY = date(2026, 12, 22)
+
+
+@pytest.fixture
+def cfg(monkeypatch, tmp_path):
+    monkeypatch.setattr(debrief, "LATEST_PATH", tmp_path / "debrief.json")
+    monkeypatch.setattr(debrief, "SENT_PATH", tmp_path / "sent.csv")
+    c = load_config()
+    c["watchlist"] = ["UPP", "DWN", "FLT"]
+    c["debrief"].update(time="close", timezone="America/Denver", send_by=["push"], enabled=True)
+    return c
+
+
+def bars(change=0.0, vol=1.0, end=DAY, n=60):
+    idx = pd.date_range(end=pd.Timestamp(end, tz="America/New_York"), periods=n, freq="B")
+    close = [100 + (i % 2) * 0.1 for i in range(n - 1)]
+    close.append(close[-1] * (1 + change))
+    df = pd.DataFrame({"Open": close, "High": [c + 0.5 for c in close], "Low": [c - 0.5 for c in close],
+                       "Close": close, "Volume": 1e6}, idx)
+    df.iloc[-1, df.columns.get_loc("Volume")] = 1e6 * vol
+    return df
+
+
+DAILY = {"SPY": bars(0.01), "QQQ": bars(0.02), "DIA": bars(-0.005), "^VIX": bars(0.0),
+         "UPP": bars(0.05, vol=2.5), "DWN": bars(-0.04), "FLT": bars(0.0)}
+
+
+def make(cfg, day=DAY, daily=DAILY, **kw):
+    args = dict(get_daily=daily.__getitem__, get_earnings=lambda t: [], get_events=lambda d: [], records=[], rules=[])
+    return debrief.build(cfg, day, **{**args, **kw})
+
+
+def et(y, m, d, h, mi):
+    return datetime(y, m, d, h, mi, tzinfo=data.NY)
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("close", None), (None, None), ("4:30 PM", time(16, 30)), ("16:30", time(16, 30)), (990, time(16, 30)),
+    ("6:30", time(18, 30)), ("7 pm", time(19, 0)), ("12:15 PM", time(12, 15)), ("8:00 AM", time(8, 0))])
+def test_parse_time(raw, want):
+    assert debrief.parse_time(raw) == want
+
+
+@pytest.mark.parametrize("raw", ["later", "25:00", "13 PM", "4:75"])
+def test_parse_time_rejects_nonsense(raw):
+    with pytest.raises(ValueError):
+        debrief.parse_time(raw)
+
+
+def test_due_time(cfg):
+    assert debrief.due_at(cfg, DAY) == et(2026, 12, 22, 16, 5)
+    assert debrief.due_at(cfg, date(2026, 12, 24)) == et(2026, 12, 24, 13, 5)     # early close
+    assert debrief.due_at(cfg, date(2026, 12, 25)) is None                        # holiday
+    cfg["debrief"]["time"] = "6:30 PM"
+    assert debrief.due_at(cfg, DAY) == et(2026, 12, 22, 20, 30)                   # Denver -> Eastern
+    cfg["debrief"]["time"] = "8:00 AM"
+    assert debrief.due_at(cfg, DAY) == et(2026, 12, 22, 16, 5)                    # never before the close
+    cfg["debrief"]["time"] = "11:30 PM"
+    assert debrief.due_at(cfg, DAY) == et(2026, 12, 22, 23, 0)
+
+
+def test_content(cfg):
+    records = [{"Time (ET)": "2026-12-22 11:00", "Ticker": "UPP", "Entry": "101", "Outcome": "Target hit", "Result %": "1.5"},
+               {"Time (ET)": "2026-12-21 11:00", "Ticker": "OLD", "Entry": "50", "Outcome": "Stopped out", "Result %": "-1"}]
+    events = [("CPI MM, SA", "US", datetime(2026, 12, 23, 13, 30, tzinfo=timezone.utc)),
+              ("Core CPI YY, NSA", "US", datetime(2026, 12, 23, 13, 30, tzinfo=timezone.utc)),
+              ("CPI YY", "GB", datetime(2026, 12, 23, 7, 0, tzinfo=timezone.utc))]
+    d = make(cfg, records=records, get_events=lambda day: events, rules=pa.parse("FLT above 101\nFLT above 150"),
+             get_earnings=lambda t: [date(2026, 12, 23)] if t == "DWN" else [],
+             reason_for=lambda t, change: "It beat forecasts" if t == "UPP" else None)
+    text = d.text()
+    assert "S&P 500 rose 1.0%" in text and "Dow fell 0.5%" in text
+    assert "UPP rose 5.0%" in text and "It beat forecasts" in text and "DWN fell 4.0%" in text
+    assert "UPP alert at 101.00: target hit (+1.50%)" in text and "OLD" not in text
+    assert "2.5x its normal volume" in text
+    assert text.count("CPI") == 1 and "6:30 AM MT" in text
+    assert "DWN is due to report earnings tomorrow" in text
+    assert "your 101 price alert" in text and "150" not in text
+    assert "price alert" not in str(d.public_json())      # personal items stay out of the public app
+    assert "PREPARE FOR TOMORROW" in text
+
+
+def test_short_days_and_holidays(cfg):
+    wed = {t: bars(end=date(2026, 12, 23)) for t in DAILY}
+    assert "Short day: the market closes early, at 11:00 AM MT" in make(cfg, date(2026, 12, 23), wed).text()
+    thu = {t: bars(end=date(2026, 12, 24)) for t in DAILY}
+    text = make(cfg, date(2026, 12, 24), thu).text()
+    assert "closed until Monday, December 28" in text and "PREPARE FOR MONDAY" in text
+
+
+def test_stale_prices_are_not_reported(cfg):
+    old = {t: bars(0.05, end=date(2026, 12, 21)) for t in DAILY}
+    with pytest.raises(RuntimeError):
+        make(cfg, daily=old)
+
+
+def test_missing_extras_do_not_stop_it(cfg):
+    def boom(*a):
+        raise OSError("down")
+    assert "UPP rose" in make(cfg, get_earnings=boom, get_events=boom, reason_for=boom).text()
+
+
+def test_sends_once_per_day_and_retries_after_failure(cfg, monkeypatch):
+    now, out = [et(2026, 12, 22, 16, 0)], []
+    monkeypatch.setattr(data, "now_ny", lambda: now[0])
+    monkeypatch.setattr(app, "update_outcomes", lambda c: 0)
+    monkeypatch.setattr(debrief, "build_live", lambda c, day: make(c, day))
+    monkeypatch.setattr(notify, "send_push", lambda *a, **k: out.append(a))
+    app.send_debrief(cfg)
+    assert out == []                                       # not due yet
+    now[0] += timedelta(minutes=6)
+
+    def fail(*a, **k):
+        raise OSError("ntfy down")
+    with monkeypatch.context() as m:
+        m.setattr(notify, "send_push", fail)
+        with pytest.raises(RuntimeError):
+            app.send_debrief(cfg)
+    app.send_debrief(cfg)
+    app.send_debrief(cfg)
+    assert len(out) == 1 and debrief.LATEST_PATH.exists()
+
+
+def test_wait(cfg, monkeypatch, tmp_path):
+    slept = []
+    monkeypatch.setattr(app.time, "sleep", slept.append)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 15, 35))
+    assert app.wait_for_debrief(cfg) and slept == [1800]
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 11, 20))
+    assert not app.wait_for_debrief(cfg)
+    assert (tmp_path / "out").read_text() == "due=true\ndue=false\n"
+
+
+def test_push_length_limit(cfg):
+    d = make(cfg)
+    d.today += [debrief.Item("x" * 300)] * 30
+    assert len(d.text().encode()) <= debrief.PUSH_LIMIT
+
+
+def test_call_reads_the_debrief(cfg, monkeypatch):
+    calls = []
+    cfg["debrief"]["send_by"] = ["push", "call"]
+    monkeypatch.setattr(notify, "send_push", lambda *a, **k: None)
+    monkeypatch.setattr(notify, "place_call", lambda spoken, details, c, kind: calls.append((spoken, kind)))
+    d = make(cfg)
+    assert notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg) == ["push", "call"]
+    spoken, kind = calls[0]
+    assert kind == "debrief" and "daily debrief for Tuesday" in spoken and "2.5 times its normal" in spoken
+
+
+def test_reason_can_come_from_group_news(monkeypatch):
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 16, 5))
+    monkeypatch.setattr(data, "fundamentals", lambda t: {"shortName": "Upp Inc", "industry": "Semiconductors"})
+    monkeypatch.setattr(data, "news", lambda t: [{"content": {
+        "title": "Chip stocks sink as orders slow", "pubDate": "2026-12-22T17:00:00Z", "provider": {"displayName": "Wire"}}}])
+    look = debrief._reason_for(DAY, lambda t: bars())
+    assert look("UPP", -3.0) == "Possible reason, from Wire: Chip stocks sink as orders slow"
+    assert look("UPP", 3.0) is None
