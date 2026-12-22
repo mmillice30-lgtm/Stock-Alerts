@@ -69,6 +69,12 @@ def fundamentals(ticker: str) -> dict:
     return info
 
 
+def news(ticker: str, count: int = 20) -> list[dict]:
+    """Recent Yahoo Finance headlines for a ticker (free), newest first."""
+    import yfinance as yf
+    return yf.Ticker(ticker).get_news(count=count) or []
+
+
 def is_trading_day(df: pd.DataFrame, now: datetime | None = None) -> bool:
     """Holidays: if the newest bar is not from today, the market is closed today."""
     now = now or now_ny()

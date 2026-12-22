@@ -80,7 +80,7 @@ def crossed(rule: Rule, price: float) -> bool:
 
 
 def check(cfg: dict, get_price, now: datetime, deliver) -> list[Rule]:
-    """Check every unfired rule. get_price(ticker) -> float; deliver(title, text, ticker) -> channels."""
+    """Check every unfired rule. get_price(ticker) -> float; deliver(title, text, ticker, price) -> channels."""
     done = fired_keys()
     hits = []
     for rule in load_rules():
@@ -96,7 +96,7 @@ def check(cfg: dict, get_price, now: datetime, deliver) -> list[Rule]:
         word = "above" if rule.direction == "above" else "below"
         text = (f"Price alert. {rule.ticker} is at {price:.2f}, {word} your {rule.price:g} level."
                 + (f" Your note: {rule.note}." if rule.note else ""))
-        sent = deliver(f"{rule.ticker} {word} {rule.price:g}", text, rule.ticker)
+        sent = deliver(f"{rule.ticker} {word} {rule.price:g}", text, rule.ticker, price)
         record(rule, price, sent, now.strftime("%Y-%m-%d %H:%M"))
         log.info("PRICE ALERT %s at %.2f sent via %s", rule.key, price, sent)
         hits.append(rule)

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "scan, outcomes, health or test-alert"
+        description: "scan, outcomes, health, test-alert or preview"
         default: "health"
 
 concurrency:
