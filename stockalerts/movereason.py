@@ -18,7 +18,7 @@ MAX_HEADLINE = 160      # characters read aloud
 
 # Names headlines use when they differ from Yahoo's company name
 ALIASES = {"GOOGL": ["Google", "Alphabet"], "GOOG": ["Google", "Alphabet"], "JPM": ["JPMorgan", "JP Morgan"],
-           "META": ["Meta"], "AMD": ["AMD"]}
+           "META": ["Meta"], "AMD": ["AMD"], "AMZN": ["Amazon"], "NVDA": ["Nvidia"]}
 # First words that don't identify a company by themselves
 GENERIC = {"advanced", "american", "applied", "bank", "capital", "first", "general", "global", "international",
            "national", "new", "the", "united", "us", "u.s.", "western"}
@@ -28,12 +28,24 @@ WORD_TICKERS = {"AI", "ALL", "ARE", "CEO", "EV", "IPO", "IT", "NOW", "ON", "SO",
 
 UP = re.compile(r"\b(jump|surg|soar|ris(?:e|es|ing)\b|rall(?:y|ies)|climb|gain|rebound|pop(?:s|ped)?\b|higher|beats?\b|"
                 r"tops?\b|upgrad|record high|raises? (?:its |full-year |annual )?(?:forecast|guidance|outlook|price target)|"
-                r"wins?\b|approv|buyback|better-than-expected)", re.I)
-DOWN = re.compile(r"\b(fall|fell\b|drop|slid|slump|plung|tumbl|sink|sank\b|declin|lower\b|loses?\b|losses\b|selloff|sell-off|"
+                r"approv|buyback|better-than-expected)", re.I)
+DOWN = re.compile(r"\b(fall|fell\b|drop|slid|slump|plung|tumbl|sink|sank\b|declin|lower\b|loses\b|losses\b|selloff|sell-off|"
                   r"miss(?:es|ed)?\b|weak|downgrad|cuts?\b|recall|lawsuit|sued\b|sues\b|probe|investigat|antitrust|"
                   r"layoff|warns?\b|warning|disappoint|delay|halt|worse-than-expected)", re.I)
-EVENT = re.compile(r"\b(earnings|results|revenue|sales|profit|forecast|guidance|outlook|deliver(?:y|ies)|merger|acqui|"
-                   r"takeover|deal\b|dividend|stock split|price target|tariff|ceo\b|fda\b|contract|partnership)", re.I)
+EVENT = re.compile(r"\b(earnings|results|revenue|sales\b|profit|forecast|guidance|outlook|deliver(?:y|ies)|merger|acqui|"
+                   r"takeover|deal\b|dividend|stock split|price target|tariff|(?:new|names|interim|taps) .*ceo\b|ceo (?:steps|to step|resigns|departs)|fda\b|contract|partnership)", re.I)
+# Moves over days or months, which say nothing about why the stock is moving today
+OLD_MOVE = re.compile(r"\b(\d+|several|two|three|five) (trading )?(days|weeks|months|years)\b|"
+                      r"\b(this|past|last) (week|month|year|quarter)\b|\b(ytd|year to date|in 20\d\d)\b", re.I)
+THE_STOCK = re.compile(r"\b(the|its) (stock|shares)\b", re.I)
+# How headlines name a whole group of stocks, by Yahoo's industry or sector name
+GROUPS = [("semiconductor", r"\b(chip(?:maker)?|semiconductor) (stocks|shares|sector)\b"),
+          ("software", r"\bsoftware (stocks|shares|sector)\b"),
+          ("bank", r"\bbank(?:ing)? (stocks|shares|sector)\b"),
+          ("oil", r"\b(oil|energy) (stocks|shares|sector)\b"),
+          ("airline", r"\bairline (stocks|shares|sector)\b"),
+          ("retail", r"\bretail(?:er)? (stocks|shares|sector)\b"),
+          ("technology", r"\btech(?:nology)? (stocks|shares|sector)\b")]
 
 
 @dataclass
@@ -61,6 +73,7 @@ def company_names(ticker: str, info: dict) -> list[str]:
         if len(first) >= 4 and first.lower() not in GENERIC:
             names.append(first)
         names.append(full)
+    names += [n.capitalize() for n in names if n.isupper() and len(n) > 4]   # NVIDIA is "Nvidia" in headlines
     return list(dict.fromkeys(names))
 
 
@@ -79,9 +92,29 @@ def _clean(text, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "..."
 
 
+def group_pattern(info: dict) -> str | None:
+    kind = f"{info.get('industry') or ''} {info.get('sector') or ''}".lower()
+    return next((pattern for word, pattern in GROUPS if word in kind), None)
+
+
+def _relevant_sentences(title: str, ticker: str, names: list[str]):
+    """The sentences of a headline that are about this company. A quoted remark or question isn't news."""
+    named = False
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z‘“'\"])", title):
+        mentioned = _mentions(sentence, ticker, names)
+        if (mentioned or (named and THE_STOCK.search(sentence))) and sentence[0] not in "‘“'\"" \
+                and not sentence.endswith("?"):
+            yield sentence
+        named = named or mentioned
+
+
 def pick_headline(items: list[dict], ticker: str, names: list[str], change_pct: float | None,
-                  since: datetime, now: datetime) -> Headline | None:
-    """The best recent headline that names the company, or None. Skips ones that contradict the move."""
+                  since: datetime, now: datetime, group: str | None = None) -> Headline | None:
+    """The best recent headline that names the company, or None. Skips ones that contradict the move.
+
+    On a big move, news of its whole group moving the same way ("Chip stocks sink as...") also counts,
+    but a company headline that explains the move wins over it.
+    """
     best, best_rank = None, None
     big_move = change_pct is not None and abs(change_pct) >= MIN_MOVE_PCT
     for item in items or []:
@@ -92,18 +125,24 @@ def pick_headline(items: list[dict], ticker: str, names: list[str], change_pct: 
             in_window = since <= published <= now
         except (TypeError, ValueError):
             continue
-        if not (title and source and in_window and _mentions(title, ticker, names)):
+        if not (title and source and in_window):
             continue
-        up, down = bool(UP.search(title)), bool(DOWN.search(title))
-        one_way = up != down
-        if one_way and change_pct and up != (change_pct > 0):
-            continue
-        if not (up or down or EVENT.search(title)):
-            continue    # opinion pieces, lists and the like
-        supports = one_way and big_move
-        rank = (supports, published)
-        if best_rank is None or rank > best_rank:
-            best, best_rank = Headline(title, source, _clean(c.get("summary"), 300), supports), rank
+        for text in _relevant_sentences(title, ticker, names):
+            up, down = bool(UP.search(text)), bool(DOWN.search(text))
+            one_way = up != down
+            if one_way and change_pct and up != (change_pct > 0):
+                continue
+            if OLD_MOVE.search(text) or not (up or down or EVENT.search(text)):
+                continue    # old moves, opinion pieces, lists and the like
+            supports = one_way and big_move
+            rank = (2 if supports else 0, published)
+            if best_rank is None or rank > best_rank:
+                best, best_rank = Headline(text, source, _clean(c.get("summary"), 300), supports), rank
+        if group and big_move and re.search(group, title, re.I) and not title.endswith("?"):
+            up, down, rank = bool(UP.search(title)), bool(DOWN.search(title)), (1, published)
+            if up != down and up == (change_pct > 0) and not OLD_MOVE.search(title) \
+                    and (best_rank is None or rank > best_rank):
+                best, best_rank = Headline(title, source, _clean(c.get("summary"), 300), True), rank
     return best
 
 
@@ -137,7 +176,8 @@ def explain(ticker: str, price: float, now: datetime | None = None) -> MoveReaso
     """Look up today's move and the news. Never raises: a failed lookup must not stop an alert."""
     now = now or data.now_ny()
     try:
-        names = company_names(ticker, data.fundamentals(ticker))
+        info = data.fundamentals(ticker)
+        names = company_names(ticker, info)
         change, since = None, now - timedelta(hours=24)
         try:
             daily = data.daily(ticker, period="1mo")
@@ -148,7 +188,8 @@ def explain(ticker: str, price: float, now: datetime | None = None) -> MoveReaso
         except Exception as e:
             log.warning("day change unavailable for %s: %s", ticker, e)
         try:
-            headline, news_ok = pick_headline(data.news(ticker), ticker, names, change, since, now), True
+            headline, news_ok = pick_headline(data.news(ticker), ticker, names, change, since, now,
+                                              group_pattern(info)), True
         except Exception as e:
             log.warning("news unavailable for %s: %s", ticker, e)
             headline, news_ok = None, False
