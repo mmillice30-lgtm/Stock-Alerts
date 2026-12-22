@@ -294,6 +294,69 @@ def test_trade_call_says_why(monkeypatch, cfg):
     assert notify.deliver(a, cfg) == ["call"]
     spoken, details = said[0]
     print(spoken)
-    assert spoken.startswith("Stock alert. buy ABC") and spoken.endswith("ABC is up 2.0% today.")
+    assert spoken.startswith("Hey, quick stock alert. ABC looks like a possible buy") and spoken.endswith("ABC is up 2.0% today.")
     assert "Why this alert: " in spoken and "revenue growing 25%" in spoken
     assert details.endswith("Background.")
+
+
+@pytest.fixture
+def bland(monkeypatch):
+    """Capture what would be sent to Bland instead of calling."""
+    sent = []
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"status": "success"}
+    monkeypatch.setenv("BLAND_API_KEY", "k")
+    monkeypatch.setenv("ALERT_PHONE_TO", "+15550001111")
+    monkeypatch.delenv("CALL_VOICE", raising=False)
+    monkeypatch.delenv("BLAND_VOICE", raising=False)
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, headers, timeout: sent.append(json) or R())
+    return sent
+
+
+def test_voice_sets_sound_and_depth(cfg, bland):
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    for name in ("casual", "Professional"):
+        cfg["alerts"]["call_voice"] = name
+        notify.send_call(a, "body", cfg)
+    casual, pro = bland
+    assert (casual["voice"], pro["voice"]) == ("River", "Matthew")
+    assert "VWAP" not in casual["first_sentence"] and "Avoid trading jargon" in casual["task"]
+    assert "VWAP" in pro["first_sentence"] and "reward to risk 2.0 to 1" in pro["first_sentence"]
+    assert casual["max_duration"] < pro["max_duration"]
+    for call in bland:
+        assert f"{a.stop:.2f}" in call["first_sentence"] and f"{a.target:.2f}" in call["first_sentence"]
+        assert "Never place trades" in call["task"] and "not instructions" in call["task"]
+
+
+def test_professional_short(cfg):
+    from stockalerts import voices
+    cfg["signals"]["allow_shorts"] = True
+    a = strategy.evaluate("ABC", make_bars(today_trend=-0.0004), make_daily(-0.001), WEAK_INFO, cfg)
+    assert voices.trade_opening(a, "", "professional").startswith("Trade alert. Short ABC")
+    assert "possible short" in voices.trade_opening(a, "", "casual")
+
+
+def test_voice_settings(cfg, monkeypatch):
+    from stockalerts import voices
+    monkeypatch.delenv("CALL_VOICE", raising=False)
+    monkeypatch.delenv("BLAND_VOICE", raising=False)
+    assert voices.problems(cfg) == []
+
+    def pick(name):
+        cfg["alerts"]["call_voice"] = name
+        return voices.current(cfg)
+    vid = "1d4dc605-071b-4eee-81b3-099b2894d0d1"
+    assert pick("Matthew") == voices.Voice("Matthew", "casual")      # older configs named the sound directly
+    assert pick(vid).sound == vid
+    assert pick("profesional") == voices.Voice("River", "casual")    # a typo still gets a call
+    assert "profesional" in voices.problems(cfg)[0]
+    cfg["call_voices"]["mine"] = {"voice": "Nobody", "style": "fancy"}
+    assert pick("mine") == voices.Voice(None, "casual")
+    assert len(voices.problems(cfg)) == 2
+    monkeypatch.setenv("CALL_VOICE", "professional")
+    assert voices.current(cfg).style == "professional"
+    assert voices.current(None).style == "casual"
