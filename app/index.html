@@ -163,6 +163,12 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   <h2>Let's set things up for you</h2>
   <p class="note">How experienced are you with trading? This sets how much detail you see. You can change it any time from the Settings button.</p>
   <div id="xopts" style="display:grid;gap:8px"></div>
+  <div id="stylebox" style="display:grid;gap:8px"><h3 style="margin:6px 0 0;font-size:15px">How do you like to trade?</h3>
+  <p class="note" style="margin:0">This sets how often we notify you about your stocks.</p>
+  <div id="styleopts" style="display:grid;gap:8px">
+    <button type="button" class="xopt" data-style="day"><b>Day trading</b><span>In and out within the day. Get alerts on your stocks as things happen, plus an evening recap.</span></button>
+    <button type="button" class="xopt" data-style="long"><b>Long-term investing</b><span>Hold for weeks, months or years. One summary of your stocks after the market closes.</span></button>
+  </div></div>
   <h3 style="margin:6px 0 0;font-size:15px">Appearance</h3>
   <div class="tabs" id="themeopts" role="group" aria-label="Appearance">
     <button type="button" data-theme-opt="system">Match my phone</button><button type="button" data-theme-opt="light">Light</button><button type="button" data-theme-opt="dark">Dark</button>
@@ -239,7 +245,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
 let stocks = [], notifyTopic = "", phone = "", level = "", callOk = false, callOkAt = null;
-const XKEY = "tradelog.level.v1";
+const XKEY = "tradelog.level.v1", STYKEY = "tradelog.style.v1";
+let tstyle = "";
 const LEVELS = {
   beginner: { name: "New to trading", blurb: "Plain English, just the key prices and what they mean." },
   intermediate: { name: "Some experience", blurb: "Prices, the trade setup and the reasons behind each alert." },
@@ -288,7 +295,7 @@ fetch("../logs/names.json", {cache: "no-store"}).then(r => r.ok ? r.json() : {})
 // Save the signed-in person's stocks and trades (cloud), or keep them on this device.
 async function persist(){
   if (CLOUD && session){
-    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, experience: level || null, updated_at: new Date().toISOString() });
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, experience: level || null, style: tstyle || null, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
   } else {
     if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
@@ -296,9 +303,9 @@ async function persist(){
 }
 async function loadUserData(){
   if (CLOUD && session){
-    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,experience").eq("user_id", session.user.id).maybeSingle();
+    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,experience,style").eq("user_id", session.user.id).maybeSingle();
     if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
-    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; level = data?.experience || level;
+    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; level = data?.experience || level; tstyle = data?.style || tstyle;
   } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
   render();
 }
@@ -514,6 +521,14 @@ const HELP = {
   intermediate: "Each alert shows the suggested entry, stop and target on the price bar, plus why it fired. Tap <b>I took this trade</b> to log your real prices.",
   advanced: "",
 };
+function drawStyle(){ document.querySelectorAll("[data-style]").forEach(b => b.setAttribute("aria-pressed", b.dataset.style === tstyle)); }
+$("styleopts").addEventListener("click", async e => {
+  const b = e.target.closest("[data-style]"); if (!b) return;
+  tstyle = b.dataset.style;
+  try { localStorage.setItem(STYKEY, tstyle); } catch {}
+  drawStyle();
+  try { await persist(); } catch {}
+});
 function drawLevel(){
   const L = lv();
   $("levelbtn").textContent = "Settings";
@@ -522,7 +537,7 @@ function drawLevel(){
 }
 let afterLevel = null;
 function askLevel(then){
-  afterLevel = then || null; drawLevel(); drawTheme();
+  afterLevel = then || null; drawLevel(); drawTheme(); drawStyle(); $("stylebox").style.display = CLOUD ? "grid" : "none";
   $("callrow").hidden = !(CLOUD && session && phone);
   $("x_callok").checked = callOk; $("x_calltext").textContent = `It's OK to call ${phone} with stock alerts.`;
   $("xdlg").showModal();
@@ -550,7 +565,11 @@ $("x_callok").addEventListener("change", async () => {
   try { await persist(); } catch {}
 });
 $("xdone").addEventListener("click", async () => {
-  if (!level){ level = "intermediate"; try { localStorage.setItem(XKEY, level); } catch {} try { await persist(); } catch {} }
+  if (!level || !tstyle){
+    level = level || "intermediate"; tstyle = tstyle || "long";
+    try { localStorage.setItem(XKEY, level); localStorage.setItem(STYKEY, tstyle); } catch {}
+    try { await persist(); } catch {}
+  }
   $("xdlg").close(); drawLevel(); render();
   const next = afterLevel; afterLevel = null; if (next) next();
 });
@@ -651,7 +670,7 @@ async function onSession(s){
   if (pendingPhone && !phone){ phone = pendingPhone; callOk = pendingCallOk; callOkAt = callOk ? new Date().toISOString() : null; try { await persist(); } catch {} }
   pendingPhone = ""; pendingCallOk = false; try { localStorage.removeItem("tradelog.pendingPhone"); localStorage.removeItem("tradelog.pendingCallOk"); } catch {}
   drawLevel(); render();
-  if (first && !level) askLevel(() => { if (!stocks.length) openStocks(); });
+  if (first && (!level || !tstyle)) askLevel(() => { if (!stocks.length) openStocks(); });
   else if (first && !stocks.length) openStocks();
 }
 function loadScript(src){ return new Promise((ok, bad) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el); }); }
@@ -692,7 +711,7 @@ $("frm").addEventListener("submit", save);
 
 drawLevel();
 if (CLOUD) startAuth();
-else { try { level = localStorage.getItem(XKEY) || ""; } catch {} loadUserData(); if (!level) askLevel(); $("where").textContent = "Your stocks and trades are saved only on this device. Nothing you enter is sent anywhere."; }
+else { try { level = localStorage.getItem(XKEY) || ""; tstyle = localStorage.getItem(STYKEY) || ""; } catch {} loadUserData(); if (!level) askLevel(); $("where").textContent = "Your stocks and trades are saved only on this device. Nothing you enter is sent anywhere."; }
 render();
 loadAlerts();
 loadDebrief();

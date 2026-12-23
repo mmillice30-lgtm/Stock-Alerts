@@ -18,7 +18,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, sheets, userprices
+from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, sheets, userprices, userstyle
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -87,7 +87,25 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
         counts[ticker] = counts.get(ticker, 0) + 1
         fired.append(alert)
     log.info("Scan done: %d tickers, %d alerts", len(cfg["watchlist"]), len(fired))
+    try:  # app users who said they day trade: their stocks' alerts and big moves (needs the Supabase secrets)
+        notify_day_traders(cfg, fired, now, force)
+    except Exception as e:
+        log.error("day-trader notifications failed: %s", e)
     return fired
+
+
+def _push_to(topic, title, body, ticker):
+    return notify.send_push(title, body, ticker, topic=topic)
+
+
+def notify_day_traders(cfg: dict, fired: list, now, force: bool = False) -> int:
+    def move(ticker):
+        bars = data.intraday(ticker, "5m", days=1)
+        if bars.empty or (not force and not data.is_trading_day(bars, now)):
+            return None
+        return float(bars["Open"].iloc[0]), float(bars["Close"].iloc[-1])
+    pct = float((cfg.get("user_alerts") or {}).get("day_move_pct", 3.0))
+    return userstyle.on_scan(fired, move, _push_to, now, pct)
 
 
 def loop(cfg: dict) -> None:
@@ -145,6 +163,10 @@ def send_debrief(cfg: dict) -> None:
         return
     update_outcomes(cfg)    # so today's alerts show how they ended
     log.info("Debrief sent via %s", debrief.send(cfg, now))
+    try:  # each app user's own overview, shaped by their trading style
+        userstyle.send_daily(data.daily, _push_to, now.date())
+    except Exception as e:
+        log.error("app users' overviews failed: %s", e)
 
 
 def wait_for_debrief(cfg: dict, max_wait: int = 150 * 60) -> bool:

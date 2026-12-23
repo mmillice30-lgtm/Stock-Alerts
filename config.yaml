@@ -55,6 +55,9 @@ call_voices:
     voice: Matthew
     style: professional
 
+user_alerts:                   # app users (needs the Supabase secrets); push only
+  day_move_pct: 3.0            # day traders get a push when one of their stocks moves this much since the open
+
 debrief:                       # daily wrap-up after the market closes
   enabled: true
   time: close                  # "close" = 5 minutes after the closing bell, or a time like "6:30 PM"
