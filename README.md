@@ -80,8 +80,19 @@ verification that can take days. Fill in the `TWILIO_*` values and set
 a private GitHub repo and add each value from `.env.example` as a repository
 secret (Settings > Secrets and variables > Actions). The `Market scan`
 workflow then runs every 5 minutes on weekdays. Use "Run workflow" with
-`test-alert` to check your phone gets alerts. Note GitHub's scheduler can run a few minutes late
-at busy times.
+`test-alert` to check your phone gets alerts. GitHub's own scheduler
+starts scans 30 to 56 minutes apart, so add a free timer:
+
+1. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   for this repository only, with the repository permission **Actions: Read and write** and nothing else.
+2. On [cron-job.org](https://cron-job.org), create a job:
+   - URL: `https://api.github.com/repos/OWNER/REPO/actions/workflows/scan.yml/dispatches`
+   - Schedule (crontab): `*/5 9-15 * * 1-5`, time zone America/New_York
+   - Method: `POST`, body: `{"ref":"main","inputs":{"command":"scan"}}`
+   - Headers: `Authorization: Bearer YOUR_TOKEN`, `Accept: application/vnd.github+json`,
+     `Content-Type: application/json`
+
+Keep the token out of the code. When it expires, the timer stops and scans fall back to GitHub's pace.
 
 **Option B: your own computer or a small server.**
 ```
