@@ -12,6 +12,7 @@ create table if not exists public.user_data (
 alter table public.user_data add column if not exists notify_topic text;
 -- Phone number asked for at sign-up (private: only the user can read it).
 alter table public.user_data add column if not exists phone text;
+alter table public.user_data add column if not exists experience text;
 
 alter table public.user_data enable row level security;
 
