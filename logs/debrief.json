@@ -1,44 +1,44 @@
 {
- "date": "2026-12-22",
- "title": "Daily debrief: Tue Dec 22",
+ "date": "2026-12-23",
+ "title": "Daily debrief: Wed Dec 23",
  "sections": [
   {
    "heading": "What happened today",
    "items": [
     {
-     "text": "Market: S&P 500 fell 0.4%, Nasdaq 100 fell 1.3%, Dow was flat",
+     "text": "Market: S&P 500 rose 0.4%, Nasdaq 100 fell 0.1%, Dow rose 0.6%",
      "ticker": ""
     },
     {
-     "text": "COST rose 1.7% to 1047.70",
-     "ticker": "COST"
+     "text": "NFLX rose 2.7% to 64.75. Possible reason, from Stocktwits: S&P 500\u2019s Rebound Is Not An All-Clear Signal Yet, But This Market Strategist Sees Opportunity In Media Stocks Like NFLX And LYV",
+     "ticker": "NFLX"
     },
     {
-     "text": "V rose 1.4% to 438.70",
+     "text": "V rose 1.8% to 440.47",
      "ticker": "V"
     },
     {
-     "text": "META rose 1.3% to 732.04",
-     "ticker": "META"
+     "text": "COST rose 1.6% to 1046.57",
+     "ticker": "COST"
     },
     {
-     "text": "AMD fell 5.8% to 475.64. Possible reason, from TIKR: AMD Sinks 8% as Chip Export Bill Clears House 331-0: \u201cMost Sweeping Export Control Legislation in History\u201d",
+     "text": "AMD fell 3.4% to 487.62. Possible reason, from 24/7 Wall St.: Nvidia Fell 4.6% and AMD Dropped 5.8%.",
      "ticker": "AMD"
     },
     {
-     "text": "NVDA fell 4.6% to 134.93. Possible reason, from Reuters: S&P 500, Nasdaq end lower on chip-export curbs, Nvidia downgrade",
-     "ticker": "NVDA"
+     "text": "CRM fell 1.0% to 153.79",
+     "ticker": "CRM"
     },
     {
-     "text": "AVGO fell 2.7% to 388.94. Possible reason, from 24/7 Wall St.: The Stock Just Fell 4% as China Chip Curbs Hit Semiconductors",
-     "ticker": "AVGO"
-    },
-    {
-     "text": "1 trade alert today",
+     "text": "2 trade alerts today",
      "ticker": ""
     },
     {
-     "text": "META alert at 733.60: stopped out (-0.15%)",
+     "text": "AVGO alert at 396.42: target hit (+0.70%)",
+     "ticker": "AVGO"
+    },
+    {
+     "text": "META alert at 730.67: stopped out (-0.08%)",
      "ticker": "META"
     }
    ]
@@ -47,7 +47,7 @@
    "heading": "Look out for",
    "items": [
     {
-     "text": "AMD closed below its 50-day average (489.60)",
+     "text": "AMD closed below its 50-day average (489.84)",
      "ticker": "AMD"
     },
     {
@@ -60,19 +60,11 @@
    "heading": "Prepare for tomorrow",
    "items": [
     {
-     "text": "Economic growth (GDP) at 6:30 AM MT, which can move the whole market",
+     "text": "Short day: the market closes early, at 11:00 AM MT",
      "ticker": ""
     },
     {
-     "text": "PCE inflation, the Fed's favorite gauge at 6:30 AM MT, which can move the whole market",
-     "ticker": ""
-    },
-    {
-     "text": "Weekly jobless claims at 6:30 AM MT, which can move the whole market",
-     "ticker": ""
-    },
-    {
-     "text": "Market levels: SPY above 729.05 (today's high) is a sign of strength, below 724.55 (today's low) a sign of weakness",
+     "text": "Market levels: SPY above 734.81 (today's high) is a sign of strength, below 726.95 (today's low) a sign of weakness",
      "ticker": "SPY"
     }
    ]
