@@ -94,7 +94,8 @@ def check(cfg: dict, get_price, now: datetime, deliver) -> list[Rule]:
         if price is None or not crossed(rule, price):
             continue
         word = "above" if rule.direction == "above" else "below"
-        text = (f"Price alert. {rule.ticker} is at {price:.2f}, {word} your {rule.price:g} level."
+        from .names import label
+        text = (f"Price alert. {label(rule.ticker)} is at {price:.2f}, {word} your {rule.price:g} level."
                 + (f" Your note: {rule.note}." if rule.note else ""))
         sent = deliver(f"{rule.ticker} {word} {rule.price:g}", text, rule.ticker, price)
         record(rule, price, sent, now.strftime("%Y-%m-%d %H:%M"))

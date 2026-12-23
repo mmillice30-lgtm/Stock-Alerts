@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#1240e0">
+<meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f1a" media="(prefers-color-scheme: dark)">
+<script>try{const m=localStorage.getItem("tradelog.theme.v1");if(m==="light"||m==="dark")document.documentElement.dataset.mode=m}catch{}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -12,97 +14,119 @@
 <meta name="apple-mobile-web-app-title" content="Trade log">
 <title>Trade log</title>
 <script src="config.js"></script>
+<script src="names.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecf8);--mute:light-dark(#5a6275,#9aa3ba);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d6ddf2,#252d47);--blue:#1240e0;--up:light-dark(#0b7a3b,#3fd07f);--down:light-dark(#c4252c,#ff6b70)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:light-dark(#f5f7fb,#0a0f1a);--panel:light-dark(#ffffff,#0f1626);--panel2:light-dark(#f0f3f9,#141d31);--line:light-dark(#e1e7f0,#1e2a44);--hover:light-dark(#c9d3e3,#2d3d61);--ink:light-dark(#0f172a,#e6ebf5);--ink2:light-dark(#334155,#c3cbe0);--mute:light-dark(#5b6782,#8592ad);--zone:var(--panel2);--blue:light-dark(#2563eb,#3b82f6);--blue2:light-dark(#1d4ed8,#2563eb);--up:light-dark(#15803d,#22c55e);--down:light-dark(#dc2626,#ef4444);--warn:light-dark(#b45309,#f59e0b);--glass:light-dark(rgba(245,247,251,.9),rgba(10,15,26,.92));--glow:light-dark(rgba(37,99,235,.14),rgba(59,130,246,.25));--shadow:light-dark(rgba(15,23,42,.12),rgba(0,0,0,.55))}
+:root[data-mode=light]{color-scheme:light}:root[data-mode=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif}
-header{background:var(--blue);color:#fff}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
-header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding-block:18px}
-h1{font-size:clamp(32px,6vw,44px);line-height:1.05;margin:0;font-weight:700}
-header p{margin:4px 0 0;opacity:.85;font-size:15px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;font-feature-settings:"tnum" 1,"cv11" 1}
+h1,h2,h3{font-family:Inter,system-ui,sans-serif;letter-spacing:-.01em}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;z-index:10;background:var(--glass);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding-block:12px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,var(--blue),#1d4ed8);display:grid;place-items:center;flex:none}
+h1{font-size:20px;line-height:1.1;margin:0;font-weight:700}
+header p{margin:2px 0 0;color:var(--mute);font-size:13px}
 .hbtns{display:flex;gap:8px;flex-wrap:wrap}
-button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--zone);color:var(--ink);cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #7aa0ff;outline-offset:2px}
-button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
-header button{background:#fff;color:var(--blue);border-color:#fff}
-header button.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
-.stat{background:var(--zone);padding:14px 16px}
-.stat b{display:block;font-family:"Space Grotesk";font-size:30px;line-height:1.1}
-.stat span{font-size:13px;color:var(--mute)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:18px 0 6px}
-.bar h2{margin:0;font-size:22px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap}
-.tabs button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
-#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px;padding:8px 0 40px}
-.card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:10px}
-.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
-.tk{font-family:"Space Grotesk";font-size:26px;font-weight:700}
-.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--zone)}
-.tag.long{color:var(--up)}.tag.short{color:var(--down)}
-.meta{font-size:13px;color:var(--mute)}
+button{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--hover)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.pri,header #add{background:var(--blue);border-color:var(--blue);color:#fff}
+button.pri:hover,header #add:hover{background:var(--blue2)}
+header button.ghost{background:transparent}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;max-width:1240px;margin:20px auto 0;padding:0 20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:26px;line-height:1.15;font-weight:700}
+.stat span{font-size:12px;color:var(--mute);font-weight:500}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:22px 0 8px}
+.bar h2{margin:0;font-size:18px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button{border:0;background:transparent;color:var(--mute);min-height:34px}
+.tabs button[aria-pressed=true]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:14px;padding:8px 0 40px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.tk{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.co{display:block;font-size:13px;font-weight:500;color:var(--mute);letter-spacing:0}
+.tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+.tag.long{color:var(--up);border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.08)}
+.tag.short{color:var(--down);border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.08)}
+.meta{font-size:12.5px;color:var(--mute)}
 .levels{position:relative;height:64px;margin:6px 4px 2px}
-.track{position:absolute;left:0;right:0;top:30px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--down),var(--zone) 35%,var(--zone) 65%,var(--up))}
-.mk{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-size:12px;line-height:1.2;white-space:nowrap}
-.mk i{display:block;width:2px;height:22px;margin:4px auto 0;background:var(--ink)}
-.mk.you{top:auto;bottom:-2px}.mk.you i{order:-1;margin:0 auto 4px;background:var(--blue);width:4px;height:18px}
-.mk.you{display:flex;flex-direction:column;color:var(--blue);font-weight:600}
-.mk.out i{background:#e08a12}.mk.out{color:#b86d00}
-.pl{font-family:"Space Grotesk";font-size:20px;font-weight:600}
+.track{position:absolute;left:0;right:0;top:30px;height:6px;border-radius:3px;background:linear-gradient(90deg,rgba(239,68,68,.85),var(--panel2) 35%,var(--panel2) 65%,rgba(34,197,94,.85))}
+.mk{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-size:11.5px;line-height:1.2;white-space:nowrap;color:var(--mute)}
+.mk i{display:block;width:2px;height:20px;margin:4px auto 0;background:var(--ink)}
+.mk.you{top:auto;bottom:-2px;display:flex;flex-direction:column;color:var(--blue);font-weight:600}
+.mk.you i{order:-1;margin:0 auto 4px;background:var(--blue);width:3px;height:16px}
+.mk.out i{background:var(--warn)}.mk.out{color:var(--warn)}
+.pl{font-size:18px;font-weight:700}
 .pl.up{color:var(--up)}.pl.down{color:var(--down)}
-.why{font-size:14px;color:var(--mute);margin:0}
+.why{font-size:13.5px;color:var(--mute);margin:0;line-height:1.55}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.empty{grid-column:1/-1;padding:32px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
-dialog{border:0;border-radius:14px;padding:0;width:min(520px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
-dialog::backdrop{background:rgba(5,10,30,.55)}
-form{padding:20px;display:grid;gap:12px}
-form h2{margin:0;font-size:22px}
-label{display:grid;gap:4px;font-size:14px;font-weight:500}
-input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--zone);color:var(--ink);width:100%}
+.empty{grid-column:1/-1;padding:36px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(540px,94vw);background:var(--panel);color:var(--ink);box-shadow:0 30px 80px var(--shadow)}
+dialog::backdrop{background:rgba(2,6,16,.55)}
+form{padding:22px;display:grid;gap:12px}
+form h2{margin:0;font-size:19px}
+label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--ink2)}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+input::placeholder{color:var(--mute);opacity:.7}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .note{font-size:13px;color:var(--mute);margin:0}
-.foot{padding-bottom:32px}.foot p{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px;margin:0}
-#auth{position:fixed;inset:0;z-index:50;background:var(--blue);display:grid;place-items:center;padding:16px;overflow:auto}
+code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-radius:5px;font-size:12.5px;overflow-wrap:anywhere}
+#auth{position:fixed;inset:0;z-index:50;background:radial-gradient(1200px 600px at 20% -10%,var(--glow),transparent),var(--bg);display:grid;place-items:center;padding:16px;overflow:auto}
 #auth[hidden]{display:none}
-.abox{background:var(--bg);color:var(--ink);border-radius:16px;padding:24px;width:min(420px,100%);display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
-.abox h1{font-size:34px;color:var(--blue)}
-.err{color:var(--down);font-size:14px;margin:0;min-height:1em}
-.link{background:none;border:0;color:var(--blue);padding:0;min-height:44px;text-decoration:underline}
-.mine{border-color:var(--blue);box-shadow:inset 4px 0 0 var(--blue)}
-.mytag{font-size:12px;font-weight:600;color:#fff;background:var(--blue);padding:2px 8px;border-radius:99px}
-#stocklist{display:grid;gap:8px;max-height:45vh;overflow:auto}
-.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.srow b{font-family:"Space Grotesk";font-size:18px}
-.three{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
-@media(max-width:480px){.three{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-#debrief{border:1px solid var(--line);border-radius:12px;background:var(--zone);margin-top:18px;padding:4px 16px}
+.abox{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:16px;padding:28px;width:min(420px,100%);display:grid;gap:14px;box-shadow:0 30px 80px var(--shadow)}
+.abox h1{font-size:26px;display:flex;align-items:center;gap:10px}
+.err{color:var(--down);font-size:13px;margin:0;min-height:1em}
+.link{background:none;border:0;color:var(--blue);padding:0;min-height:40px;font-weight:600}
+.mine{border-color:rgba(59,130,246,.55);box-shadow:inset 3px 0 0 var(--blue)}
+.mytag{font-size:11px;font-weight:700;color:#fff;background:var(--blue);padding:2px 7px;border-radius:5px;vertical-align:middle;margin-left:6px}
+.zone{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:6px}
+.bell{color:var(--blue);font-weight:600;font-size:13px}
+#stocklist{display:grid;gap:8px;max-height:40vh;overflow:auto}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px}
+.srow b{font-size:16px}
+.foot{padding-bottom:32px}.foot p{font-size:12px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px;margin:0}
+.simple{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.simple div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+.simple span{display:block;font-size:12px;color:var(--mute)}.simple b{display:block;font-size:19px}.simple small{color:var(--mute);font-size:12px}
+.simple b.up{color:var(--up)}.simple b.down{color:var(--down)}
+.raw{display:flex;flex-wrap:wrap;gap:6px}.raw span{font-size:12px;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 8px}.raw b{color:var(--ink)}
+.xopt{display:grid;gap:4px;text-align:left;padding:14px 16px;min-height:auto;border-radius:12px;background:var(--bg)}
+.xopt b{font-size:16px}.xopt span{font-weight:400;color:var(--mute);font-size:13.5px}
+.xopt[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.help{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:14px;font-size:13.5px;color:var(--ink2)}
+.help[hidden]{display:none}
+#debrief{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:14px;padding:4px 18px}
 #debrief[hidden]{display:none}
-#debrief summary{cursor:pointer;font-family:"Space Grotesk",Inter,sans-serif;font-size:20px;font-weight:600;min-height:44px;padding:8px 0}
-#debrief .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 24px;padding-bottom:12px}
-#debrief h3{font-size:15px;margin:8px 0 4px}
-#debrief ul{margin:0;padding-left:18px;font-size:14px}#debrief li{margin-bottom:6px}
-#status{font-size:13px;color:var(--mute);padding:8px 0 0}
-@media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--blue)}}
+#debrief summary{cursor:pointer;font-size:16px;font-weight:700;min-height:44px;padding:10px 0;display:flex;align-items:center;gap:8px}
+#debrief .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:4px 28px;padding-bottom:14px;border-top:1px solid var(--line)}
+#debrief h3{font-size:12.5px;font-weight:600;color:var(--mute);margin:14px 0 6px}
+#debrief ul{margin:0;padding-left:18px;font-size:13.5px;color:var(--ink2)}#debrief li{margin-bottom:6px}
+#status{font-size:12.5px;color:var(--mute);padding:10px 0 0}
+#status::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:7px;vertical-align:1px}
+@media(max-width:600px){header p{display:none}.stats{gap:8px;padding:0 12px}.wrap{padding:0 12px}.stat b{font-size:22px}}
+@media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--hover)}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
-  <div><h1>Trade log</h1><p>Day-trade alerts from an automated stock scanner. Mark the prices you actually got.</p></div>
-  <div class="hbtns"><button id="install" class="ghost" hidden>Download app</button><button id="mystocks" class="ghost">My stocks</button><button id="add">+ Add trade</button><button id="logout" class="ghost" hidden>Log out</button></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><div><h1>Trade log</h1><p>Stock ideas, explained</p></div></div>
+  <div class="hbtns"><button id="install" class="ghost" hidden>Download app</button><button id="levelbtn" class="ghost">Settings</button><button id="mystocks" class="ghost">My stocks</button><button id="add">+ Add trade</button><button id="logout" class="ghost" hidden>Log out</button></div>
 </div></header>
 <section class="stats" id="stats"></section>
 <main class="wrap">
+  <div id="help" class="help" hidden></div>
   <div id="status">Loading your alerts…</div>
   <details id="debrief" open hidden><summary></summary><div class="cols"></div></details>
   <div class="bar"><h2 id="listTitle">Alerts</h2>
     <div class="tabs" role="group" aria-label="Show">
       <button data-f="all" aria-pressed="true">All</button>
-      <button data-f="open" aria-pressed="false">Not marked</button>
+      <button data-f="open" aria-pressed="false">Not taken yet</button>
       <button data-f="taken" aria-pressed="false">My trades</button>
       <button data-f="mine" aria-pressed="false">My stocks</button>
     </div>
@@ -113,9 +137,13 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
 
 <section id="auth" hidden aria-label="Log in">
   <form class="abox" id="authform">
-    <h1>Trade log</h1>
+    <h1><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>Trade log</h1>
     <p class="note" id="authsub" style="margin:0">Log in to see stock alerts and track your trades.</p>
     <label>Email<input id="a_email" type="email" autocomplete="email" required></label>
+    <div id="a_phone_l" hidden style="display:grid;gap:6px">
+      <label>Phone number for alert calls<input id="a_phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 123-4567"></label>
+      <label class="check" style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="a_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">It's OK to call this number with stock alerts. You can turn this off any time.</label>
+    </div>
     <label>Password<input id="a_pass" type="password" autocomplete="current-password" minlength="6" required></label>
     <p class="err" id="a_err" role="alert"></p>
     <button class="pri" id="a_go" type="submit">Log in</button>
@@ -124,17 +152,57 @@ input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10
   </form>
 </section>
 
+<dialog id="pwdlg"><form id="pwfrm">
+  <h2>Choose a new password</h2>
+  <label>New password<input id="pw_new" type="password" autocomplete="new-password" minlength="6" required></label>
+  <p class="err" id="pw_err" role="alert"></p>
+  <div class="row" style="justify-content:flex-end"><button class="pri" type="submit" id="pw_go">Save password</button></div>
+</form></dialog>
+
+<dialog id="xdlg"><form method="dialog" id="xfrm">
+  <h2>Let's set things up for you</h2>
+  <p class="note">How experienced are you with trading? This sets how much detail you see. You can change it any time from the Settings button.</p>
+  <div id="xopts" style="display:grid;gap:8px"></div>
+  <h3 style="margin:6px 0 0;font-size:15px">Appearance</h3>
+  <div class="tabs" id="themeopts" role="group" aria-label="Appearance">
+    <button type="button" data-theme-opt="system">Match my phone</button><button type="button" data-theme-opt="light">Light</button><button type="button" data-theme-opt="dark">Dark</button>
+  </div>
+  <div id="callrow" hidden>
+    <h3 style="margin:6px 0 4px;font-size:15px">Alert calls</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="x_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none"><span id="x_calltext">It's OK to call me with stock alerts.</span></label>
+  </div>
+  <div class="row" style="justify-content:flex-end"><button class="pri" type="button" id="xdone">Continue</button></div>
+</form></dialog>
+
 <dialog id="sdlg"><form id="sfrm" method="dialog">
   <h2>My stocks</h2>
   <p class="note">Add the stocks you own or want to follow. Alerts on these get highlighted.</p>
-  <div class="three">
+  <div class="two">
     <label>Ticker<input id="s_t" autocomplete="off" placeholder="AAPL" style="text-transform:uppercase"></label>
     <label>Shares<input id="s_n" type="number" step="any" inputmode="decimal" placeholder="Optional"></label>
+  </div>
+  <div class="two">
     <label>Buy price<input id="s_p" type="number" step="0.01" inputmode="decimal" placeholder="Optional"></label>
-    <button type="button" class="pri" id="s_add">Add</button>
+    <label>Notify me at<input id="s_a" type="number" step="0.01" inputmode="decimal" placeholder="Optional price"></label>
+  </div>
+  <div class="two">
+    <label>Notify when it goes<select id="s_d"><option value="above">Above that price</option><option value="below">Below that price</option></select></label>
+    <button type="button" class="pri" id="s_add" style="align-self:end">Add stock</button>
   </div>
   <p class="err" id="s_err"></p>
   <div id="stocklist"></div>
+  <div id="notifybox" class="zone">
+    <h3 style="margin:0;font-size:17px">Phone notifications</h3>
+    <p class="note" id="n_text"></p>
+    <div id="n_setup" hidden>
+      <ol class="note" style="margin:0;padding-left:20px">
+        <li>Install the free <b>ntfy</b> app (App Store or Google Play).</li>
+        <li>Tap <b>+</b> and subscribe to a long made-up name only you know, like <code>maria-stocks-48213</code>.</li>
+        <li>Type that same name here and tap Save.</li>
+      </ol>
+      <div class="two" style="margin-top:8px"><label>Your ntfy name<input id="n_topic" autocomplete="off" placeholder="maria-stocks-48213"></label><button type="button" id="n_save" style="align-self:end">Save</button></div>
+    </div>
+  </div>
   <div class="row" style="justify-content:flex-end"><button class="pri" id="s_done">Done</button></div>
 </form></dialog>
 
@@ -170,7 +238,42 @@ const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined,{
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
-let stocks = [];
+let stocks = [], notifyTopic = "", phone = "", level = "", callOk = false, callOkAt = null;
+const XKEY = "tradelog.level.v1";
+const LEVELS = {
+  beginner: { name: "New to trading", blurb: "Plain English, just the key prices and what they mean." },
+  intermediate: { name: "Some experience", blurb: "Prices, the trade setup and the reasons behind each alert." },
+  advanced: { name: "Experienced trader", blurb: "Everything, including raw scores, RSI, volume and R-multiples." },
+};
+const lv = () => level || "intermediate";
+const PLAIN = [
+  [/above VWAP/i, "trading above today's average price"],
+  [/below VWAP/i, "trading below today's average price"],
+  [/9 EMA above 21 EMA/i, "the short-term trend is up"],
+  [/9 EMA below 21 EMA/i, "the short-term trend is down"],
+  [/fresh 9\/21 EMA cross up/i, "the trend just turned up"],
+  [/fresh 9\/21 EMA cross down/i, "the trend just turned down"],
+  [/MACD momentum rising/i, "momentum is picking up"],
+  [/MACD momentum falling/i, "momentum is fading"],
+  [/RSI \d+ strong but not overbought/i, "buying is strong without being overheated"],
+  [/RSI \d+ weak but not oversold/i, "selling is steady without being overdone"],
+  [/broke opening-range high/i, "it just broke above its early-morning high"],
+  [/broke opening-range low/i, "it just fell below its early-morning low"],
+  [/volume ([\d.]+)x normal/i, "more people are trading it than usual"],
+  [/heavy volume/i, "trading is very busy"],
+  [/daily uptrend \(above 50-day\)/i, "it's been rising over recent weeks"],
+  [/daily downtrend \(below 50-day\)/i, "it's been falling over recent weeks"],
+  [/\(extended far (above|below) VWAP\)/i, "it has already moved a lot today"],
+];
+function plainReason(r){
+  const [tech, fund] = String(r || "").split(/Fundamentals:/);
+  const parts = (tech.split(":").slice(1).join(":") || tech).split(",").map(x => x.trim().replace(/\.$/, "")).filter(Boolean);
+  const said = [...new Set(parts.map(p => { const m = PLAIN.find(([re]) => re.test(p)); return m ? m[1] : null; }).filter(Boolean))];
+  let out = said.length ? "Why: " + said.join(", ") + "." : "";
+  if (fund) out += " The company: " + fund.replace(/Watch:/, "Keep in mind:").trim();
+  return out.trim();
+}
+const OUTCOME_PLAIN = { "Target hit": "Reached the goal price", "Stopped out": "Hit the safety exit", "Closed at end of day": "Ended the day without hitting either" };
 const CFG = window.TRADELOG_CONFIG || {};
 const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
 let sb = null, session = null;
@@ -178,11 +281,14 @@ const LKEY = "tradelog.trades.v1", SKEY = "tradelog.stocks.v1";
 const readJSON = k => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const myTickers = () => new Set(stocks.map(x => x.ticker));
+let extraNames = {};
+const nameOf = t => (window.TICKER_NAMES || {})[String(t).toUpperCase()] || extraNames[String(t).toUpperCase()] || "";
+fetch("../logs/names.json", {cache: "no-store"}).then(r => r.ok ? r.json() : {}).then(j => { extraNames = j || {}; render(); }).catch(() => {});
 
 // Save the signed-in person's stocks and trades (cloud), or keep them on this device.
 async function persist(){
   if (CLOUD && session){
-    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, updated_at: new Date().toISOString() });
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, experience: level || null, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
   } else {
     if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
@@ -190,9 +296,9 @@ async function persist(){
 }
 async function loadUserData(){
   if (CLOUD && session){
-    const { data, error } = await sb.from("user_data").select("stocks,trades").eq("user_id", session.user.id).maybeSingle();
+    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,experience").eq("user_id", session.user.id).maybeSingle();
     if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
-    stocks = data?.stocks || []; trades = data?.trades || [];
+    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; level = data?.experience || level;
   } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
   render();
 }
@@ -221,7 +327,9 @@ async function loadAlerts(){
     alerts = parseCSV(await r.text()).filter(x => x.Ticker && x.Ticker !== "TEST").map(x => ({
       id: x["Time (ET)"].replace(/[-: ]/g, "") + "_" + x.Ticker, time: x["Time (ET)"], ticker: x.Ticker,
       direction: x.Direction, setup: x.Setup, entry: n(x.Entry), stop: n(x.Stop), target: n(x.Target),
-      confidence: n(x.Confidence), reason: x.Reason, outcome: x.Outcome }));
+      confidence: n(x.Confidence), reason: x.Reason, outcome: x.Outcome,
+      tech: n(x["Technical score"]), fund: n(x["Fundamental score"]), rvol: n(x["Rel volume"]), rsi: n(x.RSI),
+      exitPrice: n(x["Exit price"]), resultPct: n(x["Result %"]), rMult: n(x["R multiple"]), closedAt: x["Closed at"] }));
     try { localStorage.setItem("tradelog.alerts.cache", JSON.stringify(alerts)); } catch {}
     const d = new Date();
     $("status").textContent = `${alerts.length} alerts · updated ${d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}`;
@@ -266,7 +374,7 @@ function levels(a, t){
   const pos = v => { let p = (v - lo) / (hi - lo) * 100; return short ? 100 - p : p; };
   const mk = (v, label, cls="") => v == null ? "" : `<div class="mk ${cls}" style="left:${pos(v).toFixed(1)}%">${esc(label)}<br>${v.toFixed(2)}<i></i></div>`;
   let h = `<div class="levels" aria-label="Stop ${a.stop}, entry ${a.entry}, target ${a.target}"><div class="track"></div>`
-    + mk(n(a.stop), "Stop") + mk(n(a.entry), "Entry") + mk(n(a.target), "Target");
+    + mk(n(a.stop), "Exit if") + mk(n(a.entry), "Buy") + mk(n(a.target), "Goal");
   if (t){
     if (n(t.entry) != null) h += `<div class="mk you" style="left:${pos(n(t.entry)).toFixed(1)}%"><i></i>In ${n(t.entry).toFixed(2)}</div>`;
     if (n(t.exit) != null) h += `<div class="mk you out" style="left:${pos(n(t.exit)).toFixed(1)}%"><i></i>Out ${n(t.exit).toFixed(2)}</div>`;
@@ -283,23 +391,47 @@ function plLine(t){
 }
 
 function alertCard(a){
-  const t = tradeFor(a.id);
-  const side = a.direction === "short" ? "Short" : "Buy";
-  const outcome = a.outcome && a.outcome !== "Open" ? ` · App result: ${esc(a.outcome)}` : "";
+  const t = tradeFor(a.id), L = lv();
+  const long = a.direction !== "short";
   const mine = myTickers().has(a.ticker);
+  const pct = v => a.entry ? ((v / a.entry - 1) * 100) : 0;
+  const head = `<div class="top"><span class="tk">${esc(a.ticker)}${mine ? ' <span class="mytag">Your stock</span>' : ""}${nameOf(a.ticker) ? `<span class="co">${esc(nameOf(a.ticker))}</span>` : ""}</span>`;
+  const btn = `<div class="row"><button class="${t ? "" : "pri"}" data-mark="${esc(a.id)}">${t ? "Edit my prices" : "I took this trade"}</button></div>`;
+  const when = esc(String(a.time).slice(5).replace("-", "/")) + " ET";
+  if (L === "beginner"){
+    const res = a.outcome && a.outcome !== "Open" ? `<div class="meta">Result: ${esc(OUTCOME_PLAIN[a.outcome] || a.outcome)}${a.resultPct != null ? ` (${a.resultPct >= 0 ? "+" : ""}${a.resultPct.toFixed(2)}%)` : ""}</div>` : "";
+    return `<article class="card${mine ? " mine" : ""}">
+      ${head}<span class="tag ${long ? "long" : "short"}">${long ? "Possible buy" : "Possible short"}</span></div>
+      <div class="simple">
+        <div><span>${long ? "Buy around" : "Sell short around"}</span><b>$${a.entry?.toFixed(2)}</b></div>
+        <div><span>Safety exit</span><b class="down">$${a.stop?.toFixed(2)}</b><small>${pct(a.stop).toFixed(1)}%</small></div>
+        <div><span>Goal</span><b class="up">$${a.target?.toFixed(2)}</b><small>+${Math.abs(pct(a.target)).toFixed(1)}%</small></div>
+      </div>
+      <p class="why">${esc(plainReason(a.reason))}</p>
+      ${res}${plLine(t)}
+      <div class="meta">${when}. If the price drops to the safety exit, the idea didn't work, so selling there keeps a loss small.</div>
+      ${btn}</article>`;
+  }
+  const outcome = a.outcome && a.outcome !== "Open" ? ` · Result: ${esc(a.outcome)}` : "";
+  const raw = L === "advanced" ? `<div class="raw">
+      <span>Strength <b>${esc(Math.round(a.confidence))}</b></span><span>Technical <b>${a.tech ?? "–"}</b></span><span>Fundamental <b>${a.fund ?? "–"}</b></span>
+      <span>RSI <b>${a.rsi ?? "–"}</b></span><span>Volume <b>${a.rvol != null ? a.rvol + "×" : "–"}</b></span>
+      <span>Risk/share <b>${a.entry && a.stop ? (Math.abs(a.entry - a.stop)).toFixed(2) : "–"}</b></span>
+      ${a.rMult != null ? `<span>R <b>${a.rMult}</b></span>` : ""}${a.closedAt ? `<span>Closed <b>${esc(String(a.closedAt).slice(11))}</b></span>` : ""}</div>` : "";
   return `<article class="card${mine ? " mine" : ""}">
-    <div class="top"><span class="tk">${esc(a.ticker)}${mine ? ' <span class="mytag">Your stock</span>' : ""}</span><span class="tag ${a.direction === "short" ? "short" : "long"}">${side} · conf ${esc(a.confidence)}</span></div>
-    <div class="meta">${esc(a.time)} ET · ${esc(a.setup)}${outcome}</div>
+    ${head}<span class="tag ${long ? "long" : "short"}">${long ? "Buy" : "Short"} · strength ${esc(Math.round(a.confidence))}/100</span></div>
+    <div class="meta">${when} · ${esc(a.setup)}${outcome}${a.resultPct != null && outcome ? ` (${a.resultPct >= 0 ? "+" : ""}${a.resultPct.toFixed(2)}%)` : ""}</div>
     ${levels(a, t)}
+    ${raw}
     ${plLine(t)}
-    <p class="why">${esc(a.reason)}</p>
-    <div class="row"><button class="${t ? "" : "pri"}" data-mark="${esc(a.id)}">${t ? "Edit my prices" : "I took this trade"}</button></div>
+    <p class="why">${esc(L === "advanced" ? a.reason : a.reason)}</p>
+    ${btn}
   </article>`;
 }
 
 function manualCard(t){
   return `<article class="card">
-    <div class="top"><span class="tk">${esc(t.ticker)}</span><span class="tag ${t.side === "short" ? "short" : "long"}">${t.side === "short" ? "Short" : "Long"} · my own trade</span></div>
+    <div class="top"><span class="tk">${esc(t.ticker)}${nameOf(t.ticker) ? `<span class="co">${esc(nameOf(t.ticker))}</span>` : ""}</span><span class="tag ${t.side === "short" ? "short" : "long"}">${t.side === "short" ? "Short" : "Long"} · my own trade</span></div>
     <div class="meta">${esc(t.date || "")}${t.notes ? " · " + esc(t.notes) : ""}</div>
     ${levels({stop:null, entry:null, target:null, direction:t.side}, t)}
     ${plLine(t)}
@@ -315,10 +447,10 @@ function render(){
   const anyShares = closed.some(p => p.total != null);
   const openCount = trades.filter(t => !pnl(t)).length;
   const s = [
-    [alerts.length, "Alerts received"],
-    [trades.length, "Trades marked"],
-    [closed.length ? Math.round(wins / closed.length * 100) + "%" : "—", "Win rate (closed)"],
-    [anyShares ? money(totalUsd) : "—", "Total P/L (with shares)"],
+    [alerts.length, lv() === "beginner" ? "Trade ideas so far" : "Alerts received"],
+    [trades.length, lv() === "beginner" ? "Ideas you took" : "Trades marked"],
+    [closed.length ? Math.round(wins / closed.length * 100) + "%" : "—", lv() === "beginner" ? "How often you made money" : "Win rate (closed)"],
+    [anyShares ? money(totalUsd) : "—", lv() === "beginner" ? "Total gain or loss" : "Total P/L (with shares)"],
     [openCount, "Still open"],
   ];
   $("stats").innerHTML = s.map(([v,l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
@@ -376,20 +508,88 @@ async function del(){
   catch (err){ trades = before; $("fhint").textContent = "Couldn't delete: " + err.message; }
 }
 
+// ---- Experience level ----
+const HELP = {
+  beginner: "Each card is a trade idea from the scanner. <b>Buy around</b> is the price it suggests, <b>Safety exit</b> is where to sell if it goes wrong, and <b>Goal</b> is where to take your profit. Ideas are information only, not advice.",
+  intermediate: "Each alert shows the suggested entry, stop and target on the price bar, plus why it fired. Tap <b>I took this trade</b> to log your real prices.",
+  advanced: "",
+};
+function drawLevel(){
+  const L = lv();
+  $("levelbtn").textContent = "Settings";
+  $("help").innerHTML = HELP[L]; $("help").hidden = !HELP[L];
+  $("xopts").innerHTML = Object.entries(LEVELS).map(([k, v]) => `<button type="button" class="xopt" data-lv="${k}" aria-pressed="${k === level}"><b>${v.name}</b><span>${v.blurb}</span></button>`).join("");
+}
+let afterLevel = null;
+function askLevel(then){
+  afterLevel = then || null; drawLevel(); drawTheme();
+  $("callrow").hidden = !(CLOUD && session && phone);
+  $("x_callok").checked = callOk; $("x_calltext").textContent = `It's OK to call ${phone} with stock alerts.`;
+  $("xdlg").showModal();
+}
+$("levelbtn").addEventListener("click", () => askLevel());
+$("xopts").addEventListener("click", async e => {
+  const b = e.target.closest("[data-lv]"); if (!b) return;
+  level = b.dataset.lv;
+  try { localStorage.setItem(XKEY, level); } catch {}
+  try { await persist(); } catch {}
+  drawLevel(); render();
+});
+const TKEY = "tradelog.theme.v1";
+const themeNow = () => { try { return localStorage.getItem(TKEY) || "system"; } catch { return "system"; } };
+function drawTheme(){ document.querySelectorAll("[data-theme-opt]").forEach(b => b.setAttribute("aria-pressed", b.dataset.themeOpt === themeNow())); }
+$("themeopts").addEventListener("click", e => {
+  const b = e.target.closest("[data-theme-opt]"); if (!b) return;
+  const m = b.dataset.themeOpt;
+  try { localStorage.setItem(TKEY, m); } catch {}
+  if (m === "system") delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = m;
+  drawTheme();
+});
+$("x_callok").addEventListener("change", async () => {
+  callOk = $("x_callok").checked; callOkAt = callOk ? new Date().toISOString() : null;
+  try { await persist(); } catch {}
+});
+$("xdone").addEventListener("click", async () => {
+  if (!level){ level = "intermediate"; try { localStorage.setItem(XKEY, level); } catch {} try { await persist(); } catch {} }
+  $("xdlg").close(); drawLevel(); render();
+  const next = afterLevel; afterLevel = null; if (next) next();
+});
+
 // ---- My stocks ----
 function drawStocks(){
-  $("stocklist").innerHTML = stocks.length ? stocks.map((x, i) => `<div class="srow"><span><b>${esc(x.ticker)}</b>
-    <span class="meta">${x.shares != null ? esc(x.shares) + " shares" : ""}${x.price != null ? " @ " + Number(x.price).toFixed(2) : ""}</span></span>
+  $("stocklist").innerHTML = stocks.length ? stocks.map((x, i) => `<div class="srow"><span><b>${esc(x.ticker)}</b>${nameOf(x.ticker) ? " " + esc(nameOf(x.ticker)) : ""}
+    <span class="meta">${x.shares != null ? esc(x.shares) + " shares" : ""}${x.price != null ? " @ " + Number(x.price).toFixed(2) : ""}</span>
+    ${x.alertPrice != null ? `<br><span class="bell">${x.alertFired ? "Notified" : "Notify"} ${x.alertDir === "below" ? "below" : "above"} ${Number(x.alertPrice).toFixed(2)}${x.alertFired && x.firedPrice ? " (hit " + Number(x.firedPrice).toFixed(2) + ")" : ""}</span>` : ""}</span>
     <button type="button" data-rm="${i}" aria-label="Remove ${esc(x.ticker)}">Remove</button></div>`).join("")
     : `<p class="note">No stocks yet. Add your first one above.</p>`;
+  drawNotify();
 }
+function drawNotify(){
+  const cloud = CLOUD && session;
+  $("n_setup").hidden = !cloud;
+  $("n_topic").value = notifyTopic;
+  $("n_text").textContent = !cloud
+    ? "Price notifications need accounts, which aren't turned on in this app yet. Your Notify me at prices are saved, but no notification will be sent until accounts are on."
+    : notifyTopic
+      ? "On. When one of your stocks crosses its Notify me at price during market hours, you get a notification within a few minutes. Each price notifies once; change it to get notified again."
+      : "Set this up so your Notify me at prices can reach your phone.";
+}
+$("n_save").addEventListener("click", async () => {
+  const t = $("n_topic").value.trim();
+  if (t && !/^[A-Za-z0-9_-]{6,64}$/.test(t)){ $("s_err").textContent = "Use 6 to 64 letters, numbers, - or _ (no spaces)."; return; }
+  const before = notifyTopic; notifyTopic = t;
+  try { await persist(); $("s_err").textContent = t ? "Saved. Notifications will go to your ntfy app." : "Notifications turned off."; drawNotify(); }
+  catch (err){ notifyTopic = before; $("s_err").textContent = "Couldn't save: " + err.message; }
+});
 function openStocks(){ $("s_err").textContent = ""; drawStocks(); $("sdlg").showModal(); setTimeout(() => $("s_t").focus(), 30); }
 async function addStock(){
   const t = $("s_t").value.trim().toUpperCase().replace(/[^A-Z.\-]/g, "");
   if (!t){ $("s_err").textContent = "Type a ticker, like AAPL."; return; }
   const before = stocks;
-  stocks = stocks.filter(x => x.ticker !== t).concat([{ ticker: t, shares: n($("s_n").value), price: n($("s_p").value) }]);
-  try { await persist(); $("s_t").value = $("s_n").value = $("s_p").value = ""; $("s_err").textContent = ""; drawStocks(); render(); $("s_t").focus(); }
+  const ap = n($("s_a").value);
+  stocks = stocks.filter(x => x.ticker !== t).concat([{ ticker: t, shares: n($("s_n").value), price: n($("s_p").value),
+    alertPrice: ap, alertDir: ap != null ? $("s_d").value : null, alertFired: false }]);
+  try { await persist(); $("s_t").value = $("s_n").value = $("s_p").value = $("s_a").value = ""; $("s_err").textContent = ""; drawStocks(); render(); $("s_t").focus(); }
   catch (err){ stocks = before; $("s_err").textContent = "Couldn't save: " + err.message; }
 }
 $("mystocks").addEventListener("click", openStocks);
@@ -403,13 +603,14 @@ $("stocklist").addEventListener("click", async e => {
 });
 
 // ---- Log in / sign up (Supabase) ----
-let signup = false;
+let signup = false, pendingPhone = "", pendingCallOk = false;
 function authMode(up){
   signup = up;
   $("a_go").textContent = up ? "Create account" : "Log in";
   $("a_q").textContent = up ? "Already have an account?" : "New here?";
   $("a_toggle").textContent = up ? "Log in" : "Create an account";
   $("a_pass").autocomplete = up ? "new-password" : "current-password";
+  $("a_phone_l").hidden = !up; $("a_phone_l").style.display = up ? "grid" : "none"; $("a_phone").required = up;
   $("authsub").textContent = up ? "Create a free account to track your stocks and trades on any device." : "Log in to see stock alerts and track your trades.";
   $("a_err").textContent = "";
 }
@@ -417,6 +618,9 @@ $("a_toggle").addEventListener("click", () => authMode(!signup));
 $("authform").addEventListener("submit", async e => {
   e.preventDefault();
   const email = $("a_email").value.trim(), password = $("a_pass").value;
+  const phoneDigits = $("a_phone").value.replace(/\D/g, "");
+  if (signup && (phoneDigits.length < 10 || phoneDigits.length > 15)){ $("a_err").textContent = "Enter your phone number with area code."; return; }
+  if (signup){ pendingPhone = $("a_phone").value.trim(); pendingCallOk = $("a_callok").checked; try { localStorage.setItem("tradelog.pendingPhone", pendingPhone); localStorage.setItem("tradelog.pendingCallOk", pendingCallOk ? "1" : ""); } catch {} }
   $("a_go").disabled = true; $("a_err").textContent = "";
   try {
     const res = signup ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split("#")[0] } })
@@ -435,6 +639,7 @@ $("a_reset").addEventListener("click", async () => {
 $("logout").addEventListener("click", async () => { await sb?.auth.signOut(); });
 
 async function onSession(s){
+  if (s && !pendingPhone){ try { pendingPhone = localStorage.getItem("tradelog.pendingPhone") || ""; pendingCallOk = localStorage.getItem("tradelog.pendingCallOk") === "1"; } catch {} }
   const first = !session && s;
   session = s;
   $("auth").hidden = !!s;
@@ -443,7 +648,11 @@ async function onSession(s){
   $("logout").textContent = "Log out";
   $("where").textContent = `Signed in as ${s.user.email}. Your stocks and trades are private to your account.`;
   await loadUserData();
-  if (first && !stocks.length) openStocks();
+  if (pendingPhone && !phone){ phone = pendingPhone; callOk = pendingCallOk; callOkAt = callOk ? new Date().toISOString() : null; try { await persist(); } catch {} }
+  pendingPhone = ""; pendingCallOk = false; try { localStorage.removeItem("tradelog.pendingPhone"); localStorage.removeItem("tradelog.pendingCallOk"); } catch {}
+  drawLevel(); render();
+  if (first && !level) askLevel(() => { if (!stocks.length) openStocks(); });
+  else if (first && !stocks.length) openStocks();
 }
 function loadScript(src){ return new Promise((ok, bad) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el); }); }
 async function startAuth(){
@@ -453,8 +662,21 @@ async function startAuth(){
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
   const { data } = await sb.auth.getSession();
   await onSession(data.session);
-  sb.auth.onAuthStateChange((_ev, s) => { if ((s?.user?.id) !== (session?.user?.id)) onSession(s); });
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === "PASSWORD_RECOVERY"){ $("pw_err").textContent = ""; $("pwdlg").showModal(); }
+    if ((s?.user?.id) !== (session?.user?.id)) onSession(s);
+  });
 }
+$("pwfrm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("pw_go").disabled = true; $("pw_err").textContent = "";
+  try {
+    const { error } = await sb.auth.updateUser({ password: $("pw_new").value });
+    if (error) throw error;
+    $("pwdlg").close(); $("pw_new").value = "";
+  } catch (err){ $("pw_err").textContent = err.message || String(err); }
+  finally { $("pw_go").disabled = false; }
+});
 
 document.addEventListener("click", e => {
   const m = e.target.closest("[data-mark]"), ed = e.target.closest("[data-edit]"), f = e.target.closest("[data-f]");
@@ -468,8 +690,9 @@ $("del").addEventListener("click", del);
 $("frm").addEventListener("submit", save);
 
 
+drawLevel();
 if (CLOUD) startAuth();
-else { loadUserData(); $("where").textContent = "Your stocks and trades are saved only on this device. Nothing you enter is sent anywhere."; }
+else { try { level = localStorage.getItem(XKEY) || ""; } catch {} loadUserData(); if (!level) askLevel(); $("where").textContent = "Your stocks and trades are saved only on this device. Nothing you enter is sent anywhere."; }
 render();
 loadAlerts();
 loadDebrief();

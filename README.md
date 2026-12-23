@@ -53,6 +53,7 @@ Bland credits. Turn off with `call: false` in `config.yaml`.
 | Voice | Best for | What you hear |
 |---|---|---|
 | `casual` | Casual day traders | A relaxed caller, everyday words, the short version |
+| `semi-casual` | In between | A relaxed caller who goes in depth on stock alerts and stays casual on the daily debrief |
 | `professional` | Experienced traders | A formal caller, trading terms, risk/reward, score breakdown and full signals |
 
 Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
@@ -76,11 +77,22 @@ verification that can take days. Fill in the `TWILIO_*` values and set
 ### 4. Run it
 
 **Option A: GitHub Actions (free, nothing to leave running).** Push this folder to
-a public GitHub repo (runs are free there; a private one would use up its free minutes) and add each value from `.env.example` as a repository
-secret (Settings > Secrets and variables > Actions). The `Market watch`
-workflow then scans every 5 minutes while the market is open. In `Market scan`, use "Run workflow" with
-`test-alert` to check your phone gets alerts. GitHub's
-scheduler can start jobs 50 minutes late, so `Market watch` starts early and does its own timing.
+a private GitHub repo and add each value from `.env.example` as a repository
+secret (Settings > Secrets and variables > Actions). The `Market scan`
+workflow then runs every 5 minutes on weekdays. Use "Run workflow" with
+`test-alert` to check your phone gets alerts. GitHub's own scheduler
+starts scans 30 to 56 minutes apart, so add a free timer:
+
+1. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   for this repository only, with the repository permission **Actions: Read and write** and nothing else.
+2. On [cron-job.org](https://cron-job.org), create a job:
+   - URL: `https://api.github.com/repos/OWNER/REPO/actions/workflows/scan.yml/dispatches`
+   - Schedule (crontab): `*/5 9-15 * * 1-5`, time zone America/New_York
+   - Method: `POST`, body: `{"ref":"main","inputs":{"command":"scan"}}`
+   - Headers: `Authorization: Bearer YOUR_TOKEN`, `Accept: application/vnd.github+json`,
+     `Content-Type: application/json`
+
+Keep the token out of the code. When it expires, the timer stops and scans fall back to GitHub's pace.
 
 **Option B: your own computer or a small server.**
 ```
@@ -102,6 +114,7 @@ python -m stockalerts.main loop      # leave running during market hours
 | `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
 | `debrief-preview` | Print the latest trading day's debrief without sending it |
 | `test-alert` | Send a sample alert to check delivery |
+| `voices` | List Bland's public voices and their IDs, for adding your own under `call_voices` |
 | `preview` | Print what a call would say about each watchlist stock right now, without calling |
 
 ## Data

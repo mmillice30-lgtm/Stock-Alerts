@@ -2,18 +2,22 @@ name: Market scan
 
 on:
   schedule:
-    # The scans during market hours run in watch.yml.
+    # Backup only: GitHub starts these 30-56 minutes apart. The real 5-minute timer is a
+    # cron-job.org job that starts this workflow with command=scan (see README).
+    # Every 5 minutes, 13:00-20:55 UTC Mon-Fri (covers US market hours in both EST and EDT).
+    # The app itself skips scans outside 9:45 AM - 3:30 PM Eastern.
+    - cron: "*/5 13-20 * * 1-5"
     # After the close: fill in how each alert turned out
     - cron: "20 21 * * 1-5"
   workflow_dispatch:
     inputs:
       command:
-        description: "scan, outcomes, health, test-alert or preview"
+        description: "scan, outcomes, health, test-alert, preview or voices"
         default: "health"
       voice:
         description: "Call voice to try with test-alert"
         type: choice
-        options: ["saved setting", "casual", "professional"]
+        options: ["saved setting", "casual", "semi-casual", "professional"]
         default: "saved setting"
 
 concurrency:
@@ -29,6 +33,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # newest log, so a run that waited in line can't repeat an alert
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -36,7 +42,10 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Run
         env:
+          COMMAND: ${{ inputs.command }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
           CALL_VOICE: ${{ inputs.voice != 'saved setting' && inputs.voice || '' }}
           ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}
@@ -54,9 +63,11 @@ jobs:
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            CMD="${{ github.event.inputs.command }}"
-          else
+            CMD="$COMMAND"
+          elif [ "${{ github.event.schedule }}" = "20 21 * * 1-5" ]; then
             CMD="outcomes"
+          else
+            CMD="scan"
           fi
           python -m stockalerts.main "$CMD"
       - name: Save alert log

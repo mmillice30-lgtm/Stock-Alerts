@@ -1,0 +1,81 @@
+{
+ "date": "2026-12-22",
+ "title": "Daily debrief: Tue Dec 22",
+ "sections": [
+  {
+   "heading": "What happened today",
+   "items": [
+    {
+     "text": "Market: S&P 500 fell 0.4%, Nasdaq 100 fell 1.3%, Dow was flat",
+     "ticker": ""
+    },
+    {
+     "text": "COST rose 1.7% to 1047.70",
+     "ticker": "COST"
+    },
+    {
+     "text": "V rose 1.4% to 438.70",
+     "ticker": "V"
+    },
+    {
+     "text": "META rose 1.3% to 732.04",
+     "ticker": "META"
+    },
+    {
+     "text": "AMD fell 5.8% to 475.64. Possible reason, from TIKR: AMD Sinks 8% as Chip Export Bill Clears House 331-0: \u201cMost Sweeping Export Control Legislation in History\u201d",
+     "ticker": "AMD"
+    },
+    {
+     "text": "NVDA fell 4.6% to 134.93. Possible reason, from Reuters: S&P 500, Nasdaq end lower on chip-export curbs, Nvidia downgrade",
+     "ticker": "NVDA"
+    },
+    {
+     "text": "AVGO fell 2.7% to 388.94. Possible reason, from 24/7 Wall St.: The Stock Just Fell 4% as China Chip Curbs Hit Semiconductors",
+     "ticker": "AVGO"
+    },
+    {
+     "text": "1 trade alert today",
+     "ticker": ""
+    },
+    {
+     "text": "META alert at 733.60: stopped out (-0.15%)",
+     "ticker": "META"
+    }
+   ]
+  },
+  {
+   "heading": "Look out for",
+   "items": [
+    {
+     "text": "AMD closed below its 50-day average (489.60)",
+     "ticker": "AMD"
+    },
+    {
+     "text": "CRM looks oversold (RSI 22), so a bounce is more likely",
+     "ticker": "CRM"
+    }
+   ]
+  },
+  {
+   "heading": "Prepare for tomorrow",
+   "items": [
+    {
+     "text": "Economic growth (GDP) at 6:30 AM MT, which can move the whole market",
+     "ticker": ""
+    },
+    {
+     "text": "PCE inflation, the Fed's favorite gauge at 6:30 AM MT, which can move the whole market",
+     "ticker": ""
+    },
+    {
+     "text": "Weekly jobless claims at 6:30 AM MT, which can move the whole market",
+     "ticker": ""
+    },
+    {
+     "text": "Market levels: SPY above 729.05 (today's high) is a sign of strength, below 724.55 (today's low) a sign of weakness",
+     "ticker": "SPY"
+    }
+   ]
+  }
+ ]
+}

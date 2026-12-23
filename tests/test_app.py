@@ -379,3 +379,98 @@ def test_voice_settings(cfg, monkeypatch):
     monkeypatch.setenv("CALL_VOICE", "professional")
     assert voices.current(cfg).style == "professional"
     assert voices.current(None).style == "casual"
+
+
+def test_semi_casual_is_deep_on_alerts_and_casual_on_the_debrief(cfg, bland):
+    from stockalerts import voices
+    cfg["alerts"]["call_voice"] = "semi-casual"
+    assert voices.problems(cfg) == []
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    notify.send_call(a, "body", cfg)
+    notify.place_call("Here is your daily debrief.", "body", cfg, kind="debrief")
+    alert, debrief = bland
+    said = alert["first_sentence"]
+    assert said.startswith("Hey, stock alert on ABC") and "EMA" in said and "2.0 times that" in said
+    assert "go in depth" in alert["task"]
+    assert "Avoid trading jargon" in debrief["task"] and "go in depth" not in debrief["task"]
+    assert alert["voice"] == debrief["voice"] != "River"
+    assert alert["max_duration"] == 5 and debrief["max_duration"] == 3
+
+
+def test_voice_list_leaves_out_private_clones(monkeypatch):
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"voices": [{"name": "Willow", "public": True, "user_id": None, "tags": ["Bland Curated"]},
+                               {"name": "MyClone", "public": False, "user_id": "u", "tags": ["cloned"]}]}
+    monkeypatch.setattr(notify.requests, "get", lambda url, headers, timeout: R())
+    assert [v["name"] for v in notify.public_voices()] == ["Willow"]
+
+
+def test_calls_are_clear_and_unhurried(cfg, bland):
+    from stockalerts import voices
+    notify.place_call("Entry 99.78, stop 99.48. The goal is 100.38. Done!", "body", cfg)
+    call = bland[0]
+    assert call["background_track"] == "none"      # Bland adds phone static by default
+    assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
+    assert call["voicemail"]["message"] == call["first_sentence"]
+    assert "unhurried" in call["task"]
+    assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
+    assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."
+
+
+def test_user_price_notifications(monkeypatch):
+    from stockalerts import userprices as up
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "svc")
+    rows = [{"user_id": "u1", "notify_topic": "t1", "stocks": [
+        {"ticker": "AAPL", "alertPrice": 250, "alertDir": "above", "alertFired": False},
+        {"ticker": "TSLA", "alertPrice": 180, "alertDir": "below", "alertFired": False},
+        {"ticker": "NVDA", "alertPrice": 100, "alertDir": "above", "alertFired": True},
+        {"ticker": "MSFT"}]}]
+    saved, pushes = {}, []
+    monkeypatch.setattr(up, "fetch_rows", lambda: rows)
+    monkeypatch.setattr(up, "save_stocks", lambda uid, st: saved.update({uid: st}))
+    prices = {"AAPL": 251.0, "TSLA": 200.0, "NVDA": 150.0}
+    now = pd.Timestamp("2026-12-22 11:00").to_pydatetime()
+    n = up.check(prices.get, lambda topic, title, body, t: pushes.append((topic, t)), now)
+    assert n == 1 and pushes == [("t1", "AAPL")]
+    assert saved["u1"][0]["alertFired"] is True and saved["u1"][0]["firedPrice"] == 251.0
+    assert saved["u1"][1]["alertFired"] is False
+
+
+def test_user_price_notifications_off_without_secrets(monkeypatch):
+    from stockalerts import userprices as up
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_KEY", raising=False)
+    assert up.check(lambda t: 1, lambda *a: None, None) == 0
+
+
+def test_scan_wires_user_price_notifications(cfg, monkeypatch):
+    """Guards against the hook silently disappearing (a NameError inside try/except)."""
+    from stockalerts import userprices
+    called = {}
+    monkeypatch.setattr(userprices, "check", lambda get_price, send, now: called.setdefault("yes", True) or 0)
+    monkeypatch.setattr(app.pricealerts, "check", lambda *a, **k: [])
+    now = pd.Timestamp("2026-12-17 10:05", tz="America/New_York").to_pydatetime()
+    app.check_price_alerts(cfg, now)
+    assert called.get("yes")
+
+
+def test_company_names():
+    from stockalerts import names
+    assert names.label("aapl") == "Apple (AAPL)"
+    assert names._clean("Foo Holdings, Inc.") == "Foo"
+
+
+def test_calls_say_the_company_name(cfg):
+    from stockalerts import voices
+    a = strategy.evaluate("AAPL", make_bars(), make_daily(), STRONG_INFO, cfg)
+    for style in voices.STYLES:
+        assert "Apple (AAPL)" in voices.trade_opening(a, "", style)[:60]
+    a.ticker = "AMD"
+    assert "AMD (AMD)" not in voices.trade_opening(a, "", "casual")
+    a.ticker = "ZZZZ"       # no known name
+    assert "ZZZZ looks like" in voices.trade_opening(a, "", "casual")

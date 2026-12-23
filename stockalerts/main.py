@@ -2,13 +2,13 @@
 
   python -m stockalerts.main scan        one pass over the watchlist (use from a scheduler)
   python -m stockalerts.main loop        keep scanning every few minutes during market hours
-  python -m stockalerts.main watch       scan until the close and save the log to git (used by the workflow)
   python -m stockalerts.main outcomes    fill in Outcome columns for open alerts
   python -m stockalerts.main health      check data feed and alert delivery settings
   python -m stockalerts.main debrief     send the end-of-day debrief if it is due and not sent yet
   python -m stockalerts.main debrief-wait     wait until the debrief is due (used by the workflow)
   python -m stockalerts.main debrief-preview  print the debrief for today without sending it
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
+  python -m stockalerts.main voices      list Bland's public voices you can use in call_voices
   python -m stockalerts.main preview     print what a call would say about each stock now (calls nobody)
 """
 import argparse
@@ -18,7 +18,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, notify, outcomes, pricealerts, sheets, watch
+from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, sheets, userprices
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -36,7 +36,12 @@ def check_price_alerts(cfg: dict, now, force: bool = False) -> list:
             return None
         return float(bars["Close"].iloc[-1])
 
-    return pricealerts.check(cfg, price, now, lambda title, text, t, p: notify.deliver_message(title, text, t, cfg, p))
+    hits = pricealerts.check(cfg, price, now, lambda title, text, t, p: notify.deliver_message(title, text, t, cfg, p))
+    try:  # app users' own "Notify me at" prices (needs the Supabase secrets)
+        userprices.check(price, lambda topic, title, body, t: notify.send_push(title, body, t, topic=topic), now)
+    except Exception as e:
+        log.error("app users' price notifications failed: %s", e)
+    return hits
 
 
 def scan(cfg: dict, force: bool = False) -> list[Alert]:
@@ -63,8 +68,9 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
             bars = data.intraday(ticker, cfg["scan"]["intraday_interval"])
             if bars.empty or (not force and not data.is_trading_day(bars, now)):
                 continue
-            alert = evaluate(ticker, bars, data.daily(ticker), data.fundamentals(ticker), cfg,
-                             now=now.replace(tzinfo=None))
+            info = data.fundamentals(ticker)
+            names.name_for(ticker, info)  # remember the company name for alerts and the app
+            alert = evaluate(ticker, bars, data.daily(ticker), info, cfg, now=now.replace(tzinfo=None))
         except Exception as e:
             log.warning("%s skipped: %s", ticker, e)
             continue
@@ -220,8 +226,8 @@ def preview(cfg: dict) -> None:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
-    p.add_argument("command", choices=["scan", "loop", "watch", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "test-alert", "preview"])
+    p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
+                                       "debrief-preview", "test-alert", "preview", "voices"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
@@ -231,8 +237,6 @@ def main(argv=None) -> int:
         scan(cfg, force=args.force)
     elif args.command == "loop":
         loop(cfg)
-    elif args.command == "watch":
-        watch.run(cfg)
     elif args.command == "outcomes":
         update_outcomes(cfg)
     elif args.command == "health":
@@ -247,6 +251,9 @@ def main(argv=None) -> int:
         test_alert(cfg)
     elif args.command == "preview":
         preview(cfg)
+    elif args.command == "voices":
+        for v in notify.public_voices():
+            print(f"{v.get('voice_id') or v.get('id')}  {v.get('name')}: {v.get('description') or ''} {v.get('tags') or ''}")
     return 0
 
 
