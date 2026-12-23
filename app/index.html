@@ -140,7 +140,10 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
     <h1><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>Trade log</h1>
     <p class="note" id="authsub" style="margin:0">Log in to see stock alerts and track your trades.</p>
     <label>Email<input id="a_email" type="email" autocomplete="email" required></label>
-    <label id="a_phone_l" hidden>Phone number<input id="a_phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 123-4567"></label>
+    <div id="a_phone_l" hidden style="display:grid;gap:6px">
+      <label>Phone number for alert calls<input id="a_phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 123-4567"></label>
+      <label class="check" style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="a_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">It's OK to call this number with stock alerts. You can turn this off any time.</label>
+    </div>
     <label>Password<input id="a_pass" type="password" autocomplete="current-password" minlength="6" required></label>
     <p class="err" id="a_err" role="alert"></p>
     <button class="pri" id="a_go" type="submit">Log in</button>
@@ -163,6 +166,10 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   <h3 style="margin:6px 0 0;font-size:15px">Appearance</h3>
   <div class="tabs" id="themeopts" role="group" aria-label="Appearance">
     <button type="button" data-theme-opt="system">Match my phone</button><button type="button" data-theme-opt="light">Light</button><button type="button" data-theme-opt="dark">Dark</button>
+  </div>
+  <div id="callrow" hidden>
+    <h3 style="margin:6px 0 4px;font-size:15px">Alert calls</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="x_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none"><span id="x_calltext">It's OK to call me with stock alerts.</span></label>
   </div>
   <div class="row" style="justify-content:flex-end"><button class="pri" type="button" id="xdone">Continue</button></div>
 </form></dialog>
@@ -231,7 +238,7 @@ const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined,{
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
-let stocks = [], notifyTopic = "", phone = "", level = "";
+let stocks = [], notifyTopic = "", phone = "", level = "", callOk = false, callOkAt = null;
 const XKEY = "tradelog.level.v1";
 const LEVELS = {
   beginner: { name: "New to trading", blurb: "Plain English, just the key prices and what they mean." },
@@ -281,7 +288,7 @@ fetch("../logs/names.json", {cache: "no-store"}).then(r => r.ok ? r.json() : {})
 // Save the signed-in person's stocks and trades (cloud), or keep them on this device.
 async function persist(){
   if (CLOUD && session){
-    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, experience: level || null, updated_at: new Date().toISOString() });
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, experience: level || null, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
   } else {
     if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
@@ -289,9 +296,9 @@ async function persist(){
 }
 async function loadUserData(){
   if (CLOUD && session){
-    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,experience").eq("user_id", session.user.id).maybeSingle();
+    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,experience").eq("user_id", session.user.id).maybeSingle();
     if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
-    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; level = data?.experience || level;
+    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; level = data?.experience || level;
   } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
   render();
 }
@@ -514,7 +521,12 @@ function drawLevel(){
   $("xopts").innerHTML = Object.entries(LEVELS).map(([k, v]) => `<button type="button" class="xopt" data-lv="${k}" aria-pressed="${k === level}"><b>${v.name}</b><span>${v.blurb}</span></button>`).join("");
 }
 let afterLevel = null;
-function askLevel(then){ afterLevel = then || null; drawLevel(); drawTheme(); $("xdlg").showModal(); }
+function askLevel(then){
+  afterLevel = then || null; drawLevel(); drawTheme();
+  $("callrow").hidden = !(CLOUD && session && phone);
+  $("x_callok").checked = callOk; $("x_calltext").textContent = `It's OK to call ${phone} with stock alerts.`;
+  $("xdlg").showModal();
+}
 $("levelbtn").addEventListener("click", () => askLevel());
 $("xopts").addEventListener("click", async e => {
   const b = e.target.closest("[data-lv]"); if (!b) return;
@@ -532,6 +544,10 @@ $("themeopts").addEventListener("click", e => {
   try { localStorage.setItem(TKEY, m); } catch {}
   if (m === "system") delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = m;
   drawTheme();
+});
+$("x_callok").addEventListener("change", async () => {
+  callOk = $("x_callok").checked; callOkAt = callOk ? new Date().toISOString() : null;
+  try { await persist(); } catch {}
 });
 $("xdone").addEventListener("click", async () => {
   if (!level){ level = "intermediate"; try { localStorage.setItem(XKEY, level); } catch {} try { await persist(); } catch {} }
@@ -587,14 +603,14 @@ $("stocklist").addEventListener("click", async e => {
 });
 
 // ---- Log in / sign up (Supabase) ----
-let signup = false, pendingPhone = "";
+let signup = false, pendingPhone = "", pendingCallOk = false;
 function authMode(up){
   signup = up;
   $("a_go").textContent = up ? "Create account" : "Log in";
   $("a_q").textContent = up ? "Already have an account?" : "New here?";
   $("a_toggle").textContent = up ? "Log in" : "Create an account";
   $("a_pass").autocomplete = up ? "new-password" : "current-password";
-  $("a_phone_l").hidden = !up; $("a_phone").required = up;
+  $("a_phone_l").hidden = !up; $("a_phone_l").style.display = up ? "grid" : "none"; $("a_phone").required = up;
   $("authsub").textContent = up ? "Create a free account to track your stocks and trades on any device." : "Log in to see stock alerts and track your trades.";
   $("a_err").textContent = "";
 }
@@ -604,7 +620,7 @@ $("authform").addEventListener("submit", async e => {
   const email = $("a_email").value.trim(), password = $("a_pass").value;
   const phoneDigits = $("a_phone").value.replace(/\D/g, "");
   if (signup && (phoneDigits.length < 10 || phoneDigits.length > 15)){ $("a_err").textContent = "Enter your phone number with area code."; return; }
-  if (signup){ pendingPhone = $("a_phone").value.trim(); try { localStorage.setItem("tradelog.pendingPhone", pendingPhone); } catch {} }
+  if (signup){ pendingPhone = $("a_phone").value.trim(); pendingCallOk = $("a_callok").checked; try { localStorage.setItem("tradelog.pendingPhone", pendingPhone); localStorage.setItem("tradelog.pendingCallOk", pendingCallOk ? "1" : ""); } catch {} }
   $("a_go").disabled = true; $("a_err").textContent = "";
   try {
     const res = signup ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split("#")[0] } })
@@ -623,7 +639,7 @@ $("a_reset").addEventListener("click", async () => {
 $("logout").addEventListener("click", async () => { await sb?.auth.signOut(); });
 
 async function onSession(s){
-  if (s && !pendingPhone){ try { pendingPhone = localStorage.getItem("tradelog.pendingPhone") || ""; } catch {} }
+  if (s && !pendingPhone){ try { pendingPhone = localStorage.getItem("tradelog.pendingPhone") || ""; pendingCallOk = localStorage.getItem("tradelog.pendingCallOk") === "1"; } catch {} }
   const first = !session && s;
   session = s;
   $("auth").hidden = !!s;
@@ -632,8 +648,8 @@ async function onSession(s){
   $("logout").textContent = "Log out";
   $("where").textContent = `Signed in as ${s.user.email}. Your stocks and trades are private to your account.`;
   await loadUserData();
-  if (pendingPhone && !phone){ phone = pendingPhone; try { await persist(); } catch {} }
-  pendingPhone = ""; try { localStorage.removeItem("tradelog.pendingPhone"); } catch {}
+  if (pendingPhone && !phone){ phone = pendingPhone; callOk = pendingCallOk; callOkAt = callOk ? new Date().toISOString() : null; try { await persist(); } catch {} }
+  pendingPhone = ""; pendingCallOk = false; try { localStorage.removeItem("tradelog.pendingPhone"); localStorage.removeItem("tradelog.pendingCallOk"); } catch {}
   drawLevel(); render();
   if (first && !level) askLevel(() => { if (!stocks.length) openStocks(); });
   else if (first && !stocks.length) openStocks();

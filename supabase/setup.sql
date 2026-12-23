@@ -13,6 +13,9 @@ alter table public.user_data add column if not exists notify_topic text;
 -- Phone number asked for at sign-up (private: only the user can read it).
 alter table public.user_data add column if not exists phone text;
 alter table public.user_data add column if not exists experience text;
+-- Whether the person agreed at sign-up to get alert calls at that number, and when.
+alter table public.user_data add column if not exists call_ok boolean not null default false;
+alter table public.user_data add column if not exists call_ok_at timestamptz;
 
 alter table public.user_data enable row level security;
 
