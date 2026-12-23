@@ -1,6 +1,6 @@
 """Price notifications for app users (the "Notify me at" price in My stocks).
 
-Needs two GitHub secrets: SUPABASE_URL and SUPABASE_SERVICE_KEY (the service_role key,
+Needs two GitHub secrets: SUPABASE_URL and SUPABASE_SERVICE_KEY (the secret key, sb_secret_..., or the legacy service_role key,
 which can read every user's row, so it must stay a secret and never go in the app).
 Each user's notification goes to their own ntfy name (user_data.notify_topic).
 Without the secrets this does nothing.
@@ -16,7 +16,12 @@ log = logging.getLogger(__name__)
 
 
 def _headers(key: str) -> dict:
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    # New Supabase secret keys (sb_secret_...) go only in the apikey header; they aren't JWTs.
+    # The legacy service_role key is a JWT and also needs the Authorization header.
+    h = {"apikey": key, "Content-Type": "application/json"}
+    if not key.startswith("sb_"):
+        h["Authorization"] = f"Bearer {key}"
+    return h
 
 
 def configured() -> bool:

@@ -16,6 +16,10 @@ alter table public.user_data add column if not exists experience text;
 
 alter table public.user_data enable row level security;
 
+-- New Supabase projects don't expose new tables to the API until they're granted.
+grant select, insert, update, delete on public.user_data to authenticated;
+grant select, insert, update, delete on public.user_data to service_role;
+
 drop policy if exists "read own data" on public.user_data;
 drop policy if exists "insert own data" on public.user_data;
 drop policy if exists "update own data" on public.user_data;

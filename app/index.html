@@ -149,6 +149,13 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   </form>
 </section>
 
+<dialog id="pwdlg"><form id="pwfrm">
+  <h2>Choose a new password</h2>
+  <label>New password<input id="pw_new" type="password" autocomplete="new-password" minlength="6" required></label>
+  <p class="err" id="pw_err" role="alert"></p>
+  <div class="row" style="justify-content:flex-end"><button class="pri" type="submit" id="pw_go">Save password</button></div>
+</form></dialog>
+
 <dialog id="xdlg"><form method="dialog" id="xfrm">
   <h2>Let's set things up for you</h2>
   <p class="note">How experienced are you with trading? This sets how much detail you see. You can change it any time from the Settings button.</p>
@@ -639,8 +646,21 @@ async function startAuth(){
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
   const { data } = await sb.auth.getSession();
   await onSession(data.session);
-  sb.auth.onAuthStateChange((_ev, s) => { if ((s?.user?.id) !== (session?.user?.id)) onSession(s); });
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === "PASSWORD_RECOVERY"){ $("pw_err").textContent = ""; $("pwdlg").showModal(); }
+    if ((s?.user?.id) !== (session?.user?.id)) onSession(s);
+  });
 }
+$("pwfrm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("pw_go").disabled = true; $("pw_err").textContent = "";
+  try {
+    const { error } = await sb.auth.updateUser({ password: $("pw_new").value });
+    if (error) throw error;
+    $("pwdlg").close(); $("pw_new").value = "";
+  } catch (err){ $("pw_err").textContent = err.message || String(err); }
+  finally { $("pw_go").disabled = false; }
+});
 
 document.addEventListener("click", e => {
   const m = e.target.closest("[data-mark]"), ed = e.target.closest("[data-edit]"), f = e.target.closest("[data-f]");
