@@ -21,7 +21,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, sheets, userprices, userstyle
+from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, sheets, userprices, userstyle
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -62,10 +62,12 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
     logs = alertlog.open_logs(cfg)
     counts = alertlog.alerted_counts(logs, today)
 
+    swing = cfg["signals"].get("strategy") == "pullback"
+    holding = alertlog.open_pullbacks(logs) if swing else set()
     limit = cfg["scan"]["max_alerts_per_ticker_per_day"]
     fired: list[Alert] = []
     for ticker in cfg["watchlist"]:
-        if counts.get(ticker, 0) >= limit:
+        if counts.get(ticker, 0) >= limit or ticker in holding:
             continue
         try:
             bars = data.intraday(ticker, cfg["scan"]["intraday_interval"])
@@ -73,7 +75,11 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
                 continue
             info = data.fundamentals(ticker)
             names.name_for(ticker, info)  # remember the company name for alerts and the app
-            alert = evaluate(ticker, bars, data.daily(ticker), info, cfg, now=now.replace(tzinfo=None))
+            if swing:
+                alert = pullback.evaluate(ticker, float(bars["Close"].iloc[-1]), data.daily(ticker), info, cfg,
+                                          now.replace(tzinfo=None))
+            else:
+                alert = evaluate(ticker, bars, data.daily(ticker), info, cfg, now=now.replace(tzinfo=None))
         except Exception as e:
             log.warning("%s skipped: %s", ticker, e)
             continue
@@ -141,13 +147,17 @@ def update_outcomes(cfg: dict) -> int:
                 alert_time = datetime.strptime(str(r["Time (ET)"]), "%Y-%m-%d %H:%M").replace(tzinfo=data.NY)
                 t = r["Ticker"]
                 if t not in bars_cache:
-                    bars_cache[t] = data.intraday(t, "5m", days=7)
+                    bars_cache[t] = data.intraday(t, "5m", days=30)  # covers a 10-day trade
                 bars = bars_cache[t]
-                day = bars[bars.index.date == alert_time.date()]
-                after = day[day.index > alert_time]
-                session_over = now.date() > alert_time.date() or now.time() >= data.MARKET_CLOSE
+                dates = sorted({d for d in bars.index.date if d >= alert_time.date()})
+                swing = pullback.is_pullback(r["Setup"])
+                max_days = cfg["signals"]["pullback"]["max_days"] if swing else 1
+                dates = dates[:max_days]
+                after = bars[(bars.index > alert_time) & [d in dates for d in bars.index.date]]
+                session_over = len(dates) == max_days and (now.date() > dates[-1] or now.time() >= data.MARKET_CLOSE)
                 res = outcomes.resolve(r["Direction"], float(r["Entry"]), float(r["Stop"]),
-                                       float(r["Target"]), after, session_over)
+                                       float(r["Target"]), after, session_over,
+                                       f"Closed after {max_days} days" if swing else "Closed at end of day")
             except Exception as e:
                 log.warning("outcome for %s row %d skipped: %s", lg.name, i, e)
                 continue

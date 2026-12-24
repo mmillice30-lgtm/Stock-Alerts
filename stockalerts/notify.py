@@ -10,6 +10,7 @@ import requests
 
 from . import movereason, voices
 from .config import env
+from .pullback import is_pullback
 
 log = logging.getLogger(__name__)
 
@@ -21,19 +22,30 @@ def format_alert(a) -> tuple[str, str, str]:
     pct_stop = (a.stop / a.entry - 1) * 100
     from .names import label
     who = label(a.ticker)
-    subject = f"{arrow} {who} at {a.entry:.2f} | confidence {a.confidence:.0f}"
+    if is_pullback(a.setup):
+        rating = f"{a.confidence:.0f}% won in past tests"
+        rating_line = (f"Rating: {a.confidence:.0f} of 100 past trades like this made money after costs\n"
+                       f"Company score: {a.fundamental_score:.0f}/100\n"
+                       "Plan:   hold up to 10 trading days, out at the stop or target\n")
+        short = f"won {a.confidence:.0f}% in tests"
+    else:
+        rating = f"confidence {a.confidence:.0f}"
+        rating_line = (f"Confidence: {a.confidence:.0f}/100 (technical {a.technical_score:.0f}, "
+                       f"fundamental {a.fundamental_score:.0f})\n"
+                       f"Volume: {a.rel_volume:.1f}x normal, RSI {a.rsi:.0f}\n")
+        short = f"conf {a.confidence:.0f}"
+    subject = f"{arrow} {who} at {a.entry:.2f} | {rating}"
     body = (
         f"{arrow} {who}  ({a.setup})\n"
         f"Time:   {a.time} ET\n"
         f"Entry:  {a.entry:.2f}\n"
         f"Stop:   {a.stop:.2f} ({pct_stop:+.1f}%)\n"
         f"Target: {a.target:.2f} ({pct_target:+.1f}%)\n"
-        f"Confidence: {a.confidence:.0f}/100 (technical {a.technical_score:.0f}, fundamental {a.fundamental_score:.0f})\n"
-        f"Volume: {a.rel_volume:.1f}x normal, RSI {a.rsi:.0f}\n\n"
+        f"{rating_line}\n"
         f"Why: {a.reason}\n\n"
         "Information only, not financial advice. This app never places trades."
     )
-    sms = f"{arrow} {a.ticker} {a.entry:.2f} stop {a.stop:.2f} tgt {a.target:.2f} conf {a.confidence:.0f}. {a.setup}"
+    sms = f"{arrow} {a.ticker} {a.entry:.2f} stop {a.stop:.2f} tgt {a.target:.2f} {short}. {a.setup}"
     return subject, body, sms
 
 
