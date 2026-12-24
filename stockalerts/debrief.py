@@ -135,6 +135,7 @@ class Debrief:
     day: date
     next_day: date
     today: list[Item] = field(default_factory=list)
+    analysts: list[Item] = field(default_factory=list)
     watch: list[Item] = field(default_factory=list)
     prepare: list[Item] = field(default_factory=list)
     lead: Item | None = None    # the one thing that matters most, said first
@@ -148,8 +149,8 @@ class Debrief:
         return "tomorrow" if (self.next_day - self.day).days == 1 else f"{self.next_day:%A}"
 
     def sections(self):
-        return [("What happened today", self.today), ("Look out for", self.watch),
-                (f"Prepare for {self.next_label}", self.prepare)]
+        return [("What happened today", self.today), ("What analysts said", self.analysts),
+                ("Look out for", self.watch), (f"Prepare for {self.next_label}", self.prepare)]
 
     def text(self) -> str:
         parts = [self.lead.text] if self.lead else []
@@ -167,7 +168,8 @@ class Debrief:
         if self.lead:
             parts.insert(0, opening(self.lead))
         for head, items in self.sections()[1 if recap else 0:]:
-            lines = [i for i in items if (i.spoken or recap) and not (self.lead and i.ticker and i.ticker == self.lead.ticker)]
+            lines = [i for i in items if (i.spoken or recap)
+                     and not (items is not self.analysts and self.lead and i.ticker and i.ticker == self.lead.ticker)]
             lines = [_say_names(i).rstrip(".") for i in lines[:3 if items is self.today else 2]]
             if lines:
                 parts.append(f"{head}. " + ". ".join(lines) + ".")
@@ -270,6 +272,25 @@ def direction(change: float) -> str:
     return "up" if change > 0 else "down"
 
 
+def analyst_views(ticker: str, changes) -> Item | None:
+    """The analyst news worth hearing about one stock: an upgrade, a downgrade, or a price target moved 10% or more.
+    changes: see analysts.recent_changes. Repeats of an old view are left out."""
+    ratings, targets = [], []
+    for c in changes:
+        move = (c.new_target / c.old_target - 1) if c.old_target and c.new_target else 0
+        if c.action in ("upgrade", "downgrade"):
+            to = f" to {c.new_rating}" if c.new_rating else ""
+            ratings.append(f"{c.firm} {c.action}d {ticker}{to}")
+        elif abs(move) >= 0.1:
+            targets.append((abs(move), f"{c.firm} {'raised' if move > 0 else 'cut'} its {ticker} price target "
+                                       f"from ${c.old_target:g} to ${c.new_target:g}"))
+    lines = ratings + [text for _, text in sorted(targets, reverse=True)]
+    if not lines:
+        return None
+    more = len(lines) - 1
+    return Item(lines[0] + (f", and {more} other analyst{'s' * (more > 1)} also changed their view" if more else ""), ticker)
+
+
 def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records, soon, near, vix_level) -> Item:
     """The one thing that matters most right now and why. Says so plainly when nothing is urgent."""
     found: list[tuple[float, Item]] = []
@@ -314,7 +335,8 @@ def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records
     return Item("Nothing urgent today.")
 
 
-def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records, rules, reason_for=None) -> Debrief:
+def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records, rules, reason_for=None,
+          get_analysts=None) -> Debrief:
     """Put the debrief together. The get_* functions fetch data, so tests can pass fakes."""
     tz = ZoneInfo(cfg["debrief"]["timezone"])
     upcoming = sessions(day + timedelta(days=1), day + timedelta(days=10))
@@ -347,6 +369,15 @@ def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records,
     if not gainers and not losers:
         d.today.append(Item("A quiet day: nothing on the watchlist moved more than half a percent"))
     d.today += alert_results(records, day)
+
+    # What analysts said since the last trading day, biggest movers first
+    if get_analysts:
+        since = sessions(day - timedelta(days=10), day - timedelta(days=1))[-1][0] + timedelta(days=1)
+        for x in sorted(stocks, key=lambda x: abs(x.change), reverse=True):
+            changes = safe(f"{x.ticker} analysts", lambda: get_analysts(x.ticker, since), [])
+            if view := analyst_views(x.ticker, changes):
+                d.analysts.append(view)
+        d.analysts = d.analysts[:5]
 
     # Look out for
     vix_level = None
@@ -434,12 +465,21 @@ def _reason_for(day: date, bars_for):
     return look
 
 
+def _analyst_changes():
+    """The analyst lookup, or None while this version of the app doesn't have one."""
+    try:
+        from . import analysts
+    except ImportError:
+        return None
+    return analysts.recent_changes
+
+
 def build_live(cfg: dict, day: date, get_daily=data.daily) -> Debrief:
     fired = pricealerts.fired_keys()
     return build(cfg, day, get_daily=get_daily, get_earnings=_earnings_dates, get_events=_economic_events,
                  records=alertlog.CsvLog().records(),
                  rules=[r for r in pricealerts.load_rules() if r.key not in fired],
-                 reason_for=_reason_for(day, get_daily))
+                 reason_for=_reason_for(day, get_daily), get_analysts=_analyst_changes())
 
 
 def send(cfg: dict, now: datetime) -> list[str]:

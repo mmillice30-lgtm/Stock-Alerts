@@ -255,3 +255,26 @@ def test_opening_celebrates_or_warns_and_uses_the_name(cfg, monkeypatch):
     assert make(cfg, daily=crash).spoken().startswith("[say loudly] Alert! Alert! Sam, heads up.")
     assert make(cfg, daily=calm).spoken().startswith("Hey Sam. Nothing urgent today")
     assert "[say" not in make(cfg).text()
+
+
+def test_analyst_news_is_in_the_report_only_when_it_matters(cfg):
+    from types import SimpleNamespace as NS
+
+    def change(firm, action, old=None, new=None, rating="Buy"):
+        return NS(day=DAY, firm=firm, action=action, old_rating="Hold", new_rating=rating, old_target=old, new_target=new)
+    asked = []
+    views = {"UPP": [change("Big Bank", "target", 100, 125), change("Acme", "upgrade")],
+             "DWN": [change("Acme", "target", 100, 80)], "FLT": [change("Acme", "keep", 100, 102)]}
+
+    def get(ticker, since):
+        asked.append(since)
+        return views[ticker]
+    d = make(cfg, get_analysts=get)
+    assert [i.text for i in d.analysts] == ["Acme upgraded UPP to Buy, and 1 other analyst also changed their view",
+                                            "Acme cut its DWN price target from $100 to $80"]
+    assert set(asked) == {DAY}
+    assert "What analysts said. Acme upgraded UPP to Buy" in d.spoken()
+
+    def broken(ticker, since):
+        raise RuntimeError("down")
+    assert "analysts" not in make(cfg, get_analysts=broken).spoken()
