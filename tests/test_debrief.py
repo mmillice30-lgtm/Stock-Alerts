@@ -31,7 +31,7 @@ def bars(change=0.0, vol=1.0, end=DAY, n=60):
     return df
 
 
-DAILY = {"SPY": bars(0.01), "QQQ": bars(0.02), "DIA": bars(-0.005), "^VIX": bars(0.0),
+DAILY = {"SPY": bars(0.01), "QQQ": bars(0.02), "DIA": bars(-0.005), "^VIX": bars(0.0) * 0.15,
          "UPP": bars(0.05, vol=2.5), "DWN": bars(-0.04), "FLT": bars(0.0)}
 
 
@@ -156,7 +156,7 @@ def test_call_reads_the_debrief(cfg, monkeypatch):
     d = make(cfg)
     assert notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg) == ["push", "call"]
     spoken, kind = calls[0]
-    assert kind == "debrief" and "daily debrief for Tuesday" in spoken and "2.5 times its normal" in spoken
+    assert kind == "debrief" and "report for Tuesday" in spoken and "Dow fell 0.5%" in spoken
 
 
 def test_reason_can_come_from_group_news(monkeypatch):
@@ -201,3 +201,22 @@ def test_extra_call_is_held_until_the_chosen_time(cfg, monkeypatch):
     with pytest.raises(SystemExit):
         app.debrief_call(cfg)
     assert len(sent) == 1
+
+
+def test_call_opens_with_what_matters_most(cfg):
+    said = make(cfg).spoken()       # UPP is up 5%, the biggest move
+    assert said.index("Important: UPP rose 5.0%") < said.index("S&P 500")
+    calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
+    quiet = make(cfg, daily=calm).spoken()
+    assert "Nothing urgent today" in quiet and "Important" not in quiet
+    due = make(cfg, daily=calm, get_earnings=lambda t: [date(2026, 12, 23)] if t == "FLT" else [])
+    assert "Important: FLT is due to report earnings tomorrow" in due.spoken()
+    result = [{"Time (ET)": "2026-12-22 11:00", "Ticker": "FLT", "Entry": "101", "Outcome": "Stopped out", "Result %": "-1"}]
+    assert "FLT alert hit its stop price" in make(cfg, daily=calm, records=result).spoken()
+
+
+def test_personal_lead_stays_out_of_the_public_app(cfg):
+    calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
+    d = make(cfg, daily=calm, rules=pa.parse("FLT above 100.5"))
+    assert "from your 100.5 price alert" in d.lead.text
+    assert "price alert" not in str(d.public_json())
