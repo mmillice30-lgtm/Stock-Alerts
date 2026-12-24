@@ -127,7 +127,7 @@ def opening(lead: Item) -> str:
         return f"[say excitedly] Woohoo! {who}good news! {text}"
     if lead.mood == "down":
         return f"[say loudly] Alert! Alert! {who}heads up. [say confidently] {text}"
-    return f"Hey{' ' + name if name else ''}. {text}"
+    return f"[say confidently] {who or 'Hey, '}{text[0].lower() + text[1:] if text.startswith('Watch ') else text}"
 
 
 @dataclass
@@ -358,10 +358,12 @@ def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records
             break
     if found:
         return max(found, key=lambda f: f[0])[1]
-    if flagged:
-        x = flagged[0]
-        return Item(f"Nothing urgent today. The one to watch is {_name(x.ticker)}: it {x.flags[0]}.", x.ticker)
-    return Item("Nothing urgent today.")
+    # A calm day still opens with something specific; "nothing urgent" first only invites people to hang up
+    x = flagged[0] if flagged else big
+    when = d.next_label if d.next_label == "tomorrow" else f"on {d.next_label}"
+    why = f"and it {x.flags[0]}" if x.flags else "the biggest move on your list"
+    return Item(f"Watch {_name(x.ticker)} {when}. It {moved(x.change)} today to {x.close:.2f}, {why}. "
+                "Nothing else looks urgent.", x.ticker)
 
 
 def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records, rules, reason_for=None,

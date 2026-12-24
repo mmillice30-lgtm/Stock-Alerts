@@ -208,7 +208,8 @@ def test_call_opens_with_what_matters_most(cfg):
     assert said.index("UPP rose 5.0%") < said.index("S&P 500")
     calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
     quiet = make(cfg, daily=calm).spoken()
-    assert "Nothing urgent today" in quiet and "Important" not in quiet
+    assert quiet.startswith("[say confidently] Hey, watch ") and " tomorrow. It " in quiet
+    assert "Nothing else looks urgent" in quiet and "Important" not in quiet
     due = make(cfg, daily=calm, get_earnings=lambda t: [date(2026, 12, 23)] if t == "FLT" else [])
     assert "FLT is due to report earnings tomorrow" in due.spoken()
     result = [{"Time (ET)": "2026-12-22 11:00", "Ticker": "FLT", "Entry": "101", "Outcome": "Stopped out", "Result %": "-1"}]
@@ -253,7 +254,7 @@ def test_opening_celebrates_or_warns_and_uses_the_name(cfg, monkeypatch):
     assert make(cfg).spoken().startswith("[say excitedly] Woohoo! Sam, good news! UPP rose 5.0%")
     crash = {**calm, "DWN": bars(-0.06)}
     assert make(cfg, daily=crash).spoken().startswith("[say loudly] Alert! Alert! Sam, heads up.")
-    assert make(cfg, daily=calm).spoken().startswith("Hey Sam. Nothing urgent today")
+    assert make(cfg, daily=calm).spoken().startswith("[say confidently] Sam, watch ")
     assert "[say" not in make(cfg).text()
 
 
