@@ -30,6 +30,17 @@ See [research/README.md](research/README.md).
 9/21 EMA, MACD, RSI, opening-range breakout and volume. In testing this score did not predict winners, and the
 trades lost money after costs.
 
+## The 0-100 ratings
+
+The `Stock ratings` job rates about 500 big US stocks each weekday evening and saves `logs/ratings.json` for the app:
+
+- **Day trading: room to move.** High means bigger moves in a day, up or down.
+- **Long term: steadiness.** High means the stock less often fell 20% or more over the next year in testing.
+
+The app puts the one for the person's trading style first. Neither rating says the price will go up. Next to them the
+app shows what analysts say (`stockalerts/analysts.py`), which is not part of the score. Tests and limits are in
+[research/README.md](research/README.md).
+
 All the thresholds and the watchlist are in `config.yaml`.
 
 ## Setup

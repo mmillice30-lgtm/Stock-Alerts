@@ -110,8 +110,8 @@ for name, f in F.items():
             y = y.loc[r.index]
             ic = r.corrwith(y.rank(axis=1), axis=1)
             q = np.ceil(r * 5).clip(1, 5)
-            won = [round(100 * float((y.where(q == k).stack() > 0).mean())) for k in range(1, 6)]
-            big = [round(100 * float((y.where(q == k).stack() < -.2).mean())) for k in range(1, 6)]
+            won = [round(100 * float((y.where(q == k).stack().dropna() > 0).mean())) for k in range(1, 6)]
+            big = [round(100 * float((y.where(q == k).stack().dropna() < -.2).mean())) for k in range(1, 6)]
             ex = [round(100 * float(exc[h].loc[r.index].where(q == k).stack().mean()), 1) for k in range(1, 6)]
             print(f"  {name:19}{h:4}d {per} months={len(r):3} rank corr {ic.mean():+.3f} "
                   f"t={ic.mean() / ic.std() * (len(r) / max(1, h / 21)) ** .5:+.1f} | made money % {won} | "
