@@ -22,7 +22,7 @@ STYLES = {
         "You are a friendly, relaxed caller talking to a casual day trader, like a friend who knows stocks. "
         "Use everyday words and short sentences. Give the short version first and only go deeper if asked. "
         "Avoid trading jargon; if you must use a term, say what it means in a few words. "
-        "Keep the call under two minutes. "
+        "Keep your own part under two minutes, but stay for their questions. "
     ),
     "semi-casual": (
         "You are a friendly, relaxed caller who gives a day trader the full picture on a stock alert. "
@@ -39,7 +39,7 @@ STYLES = {
         "Keep the call under four minutes. "
     ),
 }
-MAX_MINUTES = {"casual": 3, "semi-casual": 5, "professional": 5}
+MAX_MINUTES = {"casual": 5, "semi-casual": 5, "professional": 5}     # leaves room for questions
 # Styles that change with the kind of call: semi-casual saves the depth for stock alerts
 BY_KIND = {("semi-casual", "debrief"): "casual"}
 DEFAULT_STYLE = "casual"
@@ -65,11 +65,11 @@ def _sound(value) -> str | None:
     return value if VOICE_ID.fullmatch(value) else BUILT_IN.get(value.lower())
 
 
-def _resolve(cfg: dict | None) -> tuple[Voice, list[str]]:
+def _resolve(cfg: dict | None, pick: str | None = None) -> tuple[Voice, list[str]]:
     cfg = cfg or {}
     problems = []
     choices = {str(k).lower(): v or {} for k, v in (cfg.get("call_voices") or {}).items()}
-    picked = str(env("CALL_VOICE") or (cfg.get("alerts") or {}).get("call_voice") or DEFAULT_STYLE).strip()
+    picked = str(pick or env("CALL_VOICE") or (cfg.get("alerts") or {}).get("call_voice") or DEFAULT_STYLE).strip()
 
     if picked.lower() in choices:
         entry = choices[picked.lower()]
@@ -86,13 +86,13 @@ def _resolve(cfg: dict | None) -> tuple[Voice, list[str]]:
         style = DEFAULT_STYLE
     if entry.get("voice") and not _sound(entry["voice"]):
         problems.append(f"{entry['voice']!r} is not a Bland voice name or ID")
-    return Voice(env("BLAND_VOICE") or _sound(entry.get("voice")), style), problems
+    return Voice((not pick and env("BLAND_VOICE")) or _sound(entry.get("voice")), style), problems
 
 
-def current(cfg: dict | None, kind: str = "alert") -> Voice:
-    """The chosen voice for this kind of call ("alert" or "debrief"). A bad setting falls back
+def current(cfg: dict | None, kind: str = "alert", pick: str | None = None) -> Voice:
+    """The chosen voice for this kind of call ("alert" or "debrief"). `pick` is one person's own choice. A bad setting falls back
     rather than losing the call."""
-    voice, problems = _resolve(cfg)
+    voice, problems = _resolve(cfg, pick)
     for p in problems:
         log.warning("%s", p)
     voice.style = BY_KIND.get((voice.style, kind), voice.style)

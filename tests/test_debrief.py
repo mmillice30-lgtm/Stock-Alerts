@@ -208,7 +208,8 @@ def test_call_opens_with_what_matters_most(cfg):
     assert said.index("UPP rose 5.0%") < said.index("S&P 500")
     calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
     quiet = make(cfg, daily=calm).spoken()
-    assert "Nothing urgent today" in quiet and "Important" not in quiet
+    assert quiet.startswith("[say confidently] Hey, watch ") and " tomorrow. It " in quiet
+    assert "Nothing else looks urgent" in quiet and "Important" not in quiet
     due = make(cfg, daily=calm, get_earnings=lambda t: [date(2026, 12, 23)] if t == "FLT" else [])
     assert "FLT is due to report earnings tomorrow" in due.spoken()
     result = [{"Time (ET)": "2026-12-22 11:00", "Ticker": "FLT", "Entry": "101", "Outcome": "Stopped out", "Result %": "-1"}]
@@ -253,7 +254,7 @@ def test_opening_celebrates_or_warns_and_uses_the_name(cfg, monkeypatch):
     assert make(cfg).spoken().startswith("[say excitedly] Woohoo! Sam, good news! UPP rose 5.0%")
     crash = {**calm, "DWN": bars(-0.06)}
     assert make(cfg, daily=crash).spoken().startswith("[say loudly] Alert! Alert! Sam, heads up.")
-    assert make(cfg, daily=calm).spoken().startswith("Hey Sam. Nothing urgent today")
+    assert make(cfg, daily=calm).spoken().startswith("[say confidently] Sam, watch ")
     assert "[say" not in make(cfg).text()
 
 
@@ -278,3 +279,38 @@ def test_analyst_news_is_in_the_report_only_when_it_matters(cfg):
     def broken(ticker, since):
         raise RuntimeError("down")
     assert "analysts" not in make(cfg, get_analysts=broken).spoken()
+
+
+def test_calls_can_answer_questions_about_each_stock(cfg):
+    rated = {"date": "2026-12-21", "stocks": {"UPP": {"day": 60, "long": 40, "analysts": {
+        "buy": 9, "hold": 2, "sell": 1, "target": 120.0}}, "DWN": {"day": 10, "long": 90}}}
+    d = make(cfg, rated=rated)
+    said = d.details()
+    assert said.startswith(d.text())
+    assert "Ratings: day trading 60, long term 40. Analysts: 9 say buy, 2 hold, 1 sell, average price target 120.00." in said
+    assert "through 2026-12-21" in said and "Neither says the price will go up" in said
+    assert "EACH STOCK" not in d.text()
+    assert "FLT" in make(cfg).details() and "Ratings" not in make(cfg).details()
+
+
+def test_each_person_chooses_how_their_call_sounds(cfg, monkeypatch):
+    from stockalerts import callprefs
+    monkeypatch.setenv("CALL_NAME", "Owner")
+    quiet = callprefs.read({"name": "Ana", "voice": "Professional", "openings": False, "analysts": False,
+                            "questions": False}, cfg["call_voices"])
+    assert quiet == callprefs.CallPrefs("Ana", "professional", False, False, False)
+    d = make(cfg, rated={"date": "2026-12-21", "stocks": {"UPP": {"day": 1, "long": 2, "analysts": {
+        "buy": 9, "hold": 2, "sell": 1}}}},
+        get_analysts=lambda t, since: [__import__("types").SimpleNamespace(
+            firm="Acme", action="upgrade", new_rating="Buy", old_target=None, new_target=None)])
+    assert "What analysts said" in d.spoken() and "Owner, good news" in d.spoken()
+    said = d.spoken(prefs=quiet)
+    assert "Ana, " in said and "Owner" not in said and "Woohoo" not in said and "nalyst" not in said
+    assert "9 say buy" in d.details() and "nalyst" not in d.details(analysts=False)
+
+
+def test_bad_call_choices_fall_back():
+    from stockalerts import callprefs
+    assert callprefs.read(None) == callprefs.read({"voice": "robot", "questions": "no", "name": 7}) == callprefs.CallPrefs()
+    assert callprefs.clean_name("[say loudly] O'Neil-Ray 2! " + "x" * 50) == ("say loudly O'Neil-Ray " + "x" * 50)[:30]
+    assert callprefs.clean_name("José") == "José"
