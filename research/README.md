@@ -14,7 +14,7 @@ Across 500 stocks (6,435 trades), every chart-score band from 60 to 100 hit the 
 dips instead of breakouts. Over about 3 years of hourly bars, breakouts in large stocks did no better than
 other stocks in 2024-25 and worse in 2026.
 
-**Buying a sharp dip in a long-term uptrend, held 1-10 days, was the best trade setup we tested.** Stop 2.5x and
+**Buying a sharp dip in a long-term uptrend, held 1-10 days, made money after costs in all three periods.** Stop 2.5x and
 target 1.5x the average daily range, 0.05% cost a side. The rule was chosen on 2005-2020, then run on 2021-2026.
 
 | | 2005-15 | 2016-20 | 2021-26 (held out) |
@@ -24,6 +24,10 @@ target 1.5x the average daily range, 0.05% cost a side. The rule was chosen on 2
 | 20-day breakout on heavy volume: made money | 58% | 58% | 58% |
 | 20-day breakout: average trade after costs | +0.06% | +0.04% | +0.13% |
 | Dip vs. holding the average stock for the same days | -0.12% | -0.03% | -0.07% |
+
+Buying dips in *downtrending* stocks averaged more (+0.54% a trade in 2021-26). We did not pick it because that is
+where the missing-companies problem below matters most: stocks that kept falling until they left the index
+aren't in the data, so that number is probably too good.
 
 ## What this does not show
 
