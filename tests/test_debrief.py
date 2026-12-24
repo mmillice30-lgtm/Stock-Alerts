@@ -223,14 +223,17 @@ def test_personal_lead_stays_out_of_the_public_app(cfg):
 
 
 def test_replacement_is_not_placed_unless_the_old_call_was_cancelled(cfg, monkeypatch):
-    placed, status = [], ["error"]
+    placed, answer = [], [{"data": None, "errors": [{"message": "Call not found"}]}]
 
     class R:
         status_code = 200
-        text = ""
+
+        @property
+        def text(self):
+            return str(answer[0])
 
         def json(self):
-            return {"status": status[0]}
+            return answer[0]
     monkeypatch.setenv("REPLACES_CALL", "old-id")
     monkeypatch.setattr(notify.requests, "post", lambda url, **k: R())
     monkeypatch.setattr(notify, "place_call", lambda *a, **k: placed.append(a))
@@ -239,6 +242,6 @@ def test_replacement_is_not_placed_unless_the_old_call_was_cancelled(cfg, monkey
     with pytest.raises(RuntimeError):
         app.debrief_call(cfg)
     assert placed == []
-    status[0] = "success"
+    answer[0] = {"data": {"message": "Stopped call successfully."}, "errors": None}
     app.debrief_call(cfg)
     assert len(placed) == 1

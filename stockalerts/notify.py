@@ -151,7 +151,8 @@ def cancel_call(call_id: str) -> None:
     """Cancel a call that Bland is holding for later. Raises unless Bland confirms it."""
     r = requests.post(f"https://api.bland.ai/v1/calls/{call_id}/stop",
                       headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
-    if r.status_code >= 400 or r.json().get("status") != "success":
+    ok = r.status_code < 400 and not r.json().get("errors") and "success" in r.text.lower()
+    if not ok:      # a good answer looks like {"data": {"message": "Stopped call successfully."}, "errors": null}
         raise RuntimeError(f"Bland did not cancel the call ({r.status_code}): {r.text[:300]}")
 
 
