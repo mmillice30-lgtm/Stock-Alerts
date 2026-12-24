@@ -107,6 +107,18 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
 #debrief .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:4px 28px;padding-bottom:14px;border-top:1px solid var(--line)}
 #debrief h3{font-size:12.5px;font-weight:600;color:var(--mute);margin:14px 0 6px}
 #debrief ul{margin:0;padding-left:18px;font-size:13.5px;color:var(--ink2)}#debrief li{margin-bottom:6px}
+#ratings{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:14px;padding:4px 18px 14px}
+#ratings[hidden]{display:none}
+#ratings summary{cursor:pointer;font-size:16px;font-weight:700;min-height:44px;padding:10px 0}
+.rsearch{max-width:260px;margin:12px 0}
+#rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;margin-bottom:12px}
+.rcard{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;align-content:start}
+.rcard .tk{font-size:17px}
+.rate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;font-size:13px}
+.rate b{font-size:19px;line-height:1.2;text-align:right}
+.rate i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--panel2);overflow:hidden;margin:4px 0}
+.rate i::before{content:"";display:block;height:100%;width:var(--w);background:var(--blue)}
+.rate small{grid-column:1/-1;color:var(--mute);font-size:12px}
 #status{font-size:12.5px;color:var(--mute);padding:10px 0 0}
 #status::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:7px;vertical-align:1px}
 @media(max-width:600px){header p{display:none}.stats{gap:8px;padding:0 12px}.wrap{padding:0 12px}.stat b{font-size:22px}}
@@ -123,6 +135,13 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   <div id="help" class="help" hidden></div>
   <div id="status">Loading your alerts…</div>
   <details id="debrief" open hidden><summary></summary><div class="cols"></div></details>
+  <details id="ratings" open hidden><summary>Stock ratings</summary>
+    <p class="note" id="rnote"></p>
+    <label class="rsearch">Look up a stock<input id="r_q" autocomplete="off" placeholder="AAPL" style="text-transform:uppercase"></label>
+    <div id="rlist"></div>
+    <button type="button" id="r_all" hidden></button>
+    <p class="note" id="rfoot"></p>
+  </details>
   <div class="bar"><h2 id="listTitle">Alerts</h2>
     <div class="tabs" role="group" aria-label="Show">
       <button data-f="all" aria-pressed="true">All</button>
@@ -367,6 +386,49 @@ function drawDebrief(){
   box.hidden = false;
 }
 
+// Day-trading and long-term ratings, plus what analysts say. Written once a day by the ratings job.
+let ratings = null, allRatings = false;
+async function loadRatings(){
+  try {
+    const r = await fetch("../logs/ratings.json?t=" + Date.now(), {cache: "no-store"});
+    if (r.ok) ratings = await r.json();
+  } catch {}
+  drawRatings();
+}
+const band = v => Math.min(4, Math.max(0, Math.ceil(v / 20) - 1));
+const RATE = {
+  day: { name: "Day trading: room to move", say: p => `Stocks rated like this moved 2% or more on ${p} of 100 days, up or down.` },
+  long: { name: "Long term: steadiness", say: p => `Of 100 stocks rated like this, ${p} were down 20% or more a year later.` },
+};
+function rateRow(kind, v){
+  return `<div class="rate"><span>${RATE[kind].name}</span><b>${v}</b><i style="--w:${v}%"></i><small>${RATE[kind].say(ratings.test[kind].bands[band(v)])}</small></div>`;
+}
+function analystLine(a){
+  if (!a) return "No recent analyst ratings found.";
+  let s = `Analysts: ${a.buy} buy, ${a.hold} hold, ${a.sell} sell.`;
+  if (a.target != null) s += ` Average target $${a.target.toFixed(2)} (${a.upside >= 0 ? "+" : ""}${a.upside}%).`;
+  if (a.up || a.down) s += ` Last 90 days: ${a.up} upgrade${a.up === 1 ? "" : "s"}, ${a.down} downgrade${a.down === 1 ? "" : "s"}.`;
+  return s;
+}
+function drawRatings(){
+  if (!ratings?.stocks) return;
+  const order = tstyle === "long" ? ["long", "day"] : ["day", "long"];
+  const q = $("r_q").value.trim().toUpperCase().replace(".", "-"), mine = stocks.map(x => x.ticker);
+  const show = q ? [q] : (mine.length ? mine : ratings.watchlist);
+  const main = order[0];
+  const few = show.length > 4 && !allRatings;
+  $("r_all").hidden = !few; $("r_all").textContent = `Show all ${show.length}`;
+  $("rlist").innerHTML = show.map(t => [t, ratings.stocks[t.replace(".", "-")]])
+    .sort((a, b) => (b[1]?.[main] ?? -1) - (a[1]?.[main] ?? -1)).slice(0, few ? 4 : undefined)
+    .map(([t, r]) => `<div class="rcard"><span class="tk">${esc(t)}${nameOf(t) ? `<span class="co">${esc(nameOf(t))}</span>` : ""}</span>${
+      r ? order.map(k => rateRow(k, r[k])).join("") + `<div class="meta">${esc(analystLine(r.analysts))}</div>` : '<div class="meta">Not rated. We rate the S&amp;P 500, about 500 of the biggest US companies.</div>'}</div>`).join("");
+  $("rnote").innerHTML = `Each rating is 0 to 100, compared with ${ratings.count} big US stocks. <b>A high rating doesn't mean the price will go up.</b>`;
+  $("rfoot").textContent = `Based on prices through ${ratings.date}. Track record from 2021 to 2026. Analyst views aren't part of the ratings, because in our tests they didn't reliably predict returns.`;
+  $("ratings").hidden = false;
+}
+$("r_q").addEventListener("input", drawRatings);
+$("r_all").addEventListener("click", () => { allRatings = true; drawRatings(); });
+
 function tradeFor(alertId){ return trades.find(t => t.alertId === alertId); }
 function pnl(t){
   const e = n(t.entry), x = n(t.exit); if (e == null || x == null) return null;
@@ -453,6 +515,7 @@ function manualCard(t){
 
 function render(){
   drawDebrief();
+  drawRatings();
   const closed = trades.map(pnl).filter(Boolean);
   const wins = closed.filter(p => p.per > 0).length;
   const totalUsd = closed.reduce((s,p) => s + (p.total ?? 0), 0);
@@ -720,6 +783,7 @@ else { try { level = localStorage.getItem(XKEY) || ""; tstyle = localStorage.get
 render();
 loadAlerts();
 loadDebrief();
+loadRatings();
 setInterval(() => { loadAlerts(); loadDebrief(); }, 120000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ loadAlerts(); loadDebrief(); } });
 

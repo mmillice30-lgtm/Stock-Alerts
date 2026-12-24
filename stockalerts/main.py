@@ -11,6 +11,7 @@
   python -m stockalerts.main recap-call       same, but only what to watch next
   python -m stockalerts.main push-test   send one test notification (no call) and list what ntfy accepted lately
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
+  python -m stockalerts.main ratings     rate about 500 stocks 0-100 for day traders and long-term investors
   python -m stockalerts.main voices      list Bland's public voices you can use in call_voices
   python -m stockalerts.main preview     print what a call would say about each stock now (calls nobody)
 """
@@ -21,7 +22,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, sheets, userprices, userstyle
+from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -287,7 +288,8 @@ def preview(cfg: dict) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
     p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "push-test", "debrief-call", "recap-call", "test-alert", "preview", "voices"])
+                                       "debrief-preview", "push-test", "debrief-call", "recap-call", "test-alert", "preview", "voices",
+                                       "ratings"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
@@ -315,6 +317,8 @@ def main(argv=None) -> int:
         push_test(cfg)
     elif args.command == "preview":
         preview(cfg)
+    elif args.command == "ratings":
+        ratings.update(cfg)
     elif args.command == "voices":
         for v in notify.public_voices():
             print(f"{v.get('voice_id') or v.get('id')}  {v.get('name')}: {v.get('description') or ''} {v.get('tags') or ''}")
