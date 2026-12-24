@@ -65,11 +65,11 @@ def _sound(value) -> str | None:
     return value if VOICE_ID.fullmatch(value) else BUILT_IN.get(value.lower())
 
 
-def _resolve(cfg: dict | None) -> tuple[Voice, list[str]]:
+def _resolve(cfg: dict | None, pick: str | None = None) -> tuple[Voice, list[str]]:
     cfg = cfg or {}
     problems = []
     choices = {str(k).lower(): v or {} for k, v in (cfg.get("call_voices") or {}).items()}
-    picked = str(env("CALL_VOICE") or (cfg.get("alerts") or {}).get("call_voice") or DEFAULT_STYLE).strip()
+    picked = str(pick or env("CALL_VOICE") or (cfg.get("alerts") or {}).get("call_voice") or DEFAULT_STYLE).strip()
 
     if picked.lower() in choices:
         entry = choices[picked.lower()]
@@ -86,13 +86,13 @@ def _resolve(cfg: dict | None) -> tuple[Voice, list[str]]:
         style = DEFAULT_STYLE
     if entry.get("voice") and not _sound(entry["voice"]):
         problems.append(f"{entry['voice']!r} is not a Bland voice name or ID")
-    return Voice(env("BLAND_VOICE") or _sound(entry.get("voice")), style), problems
+    return Voice((not pick and env("BLAND_VOICE")) or _sound(entry.get("voice")), style), problems
 
 
-def current(cfg: dict | None, kind: str = "alert") -> Voice:
-    """The chosen voice for this kind of call ("alert" or "debrief"). A bad setting falls back
+def current(cfg: dict | None, kind: str = "alert", pick: str | None = None) -> Voice:
+    """The chosen voice for this kind of call ("alert" or "debrief"). `pick` is one person's own choice. A bad setting falls back
     rather than losing the call."""
-    voice, problems = _resolve(cfg)
+    voice, problems = _resolve(cfg, pick)
     for p in problems:
         log.warning("%s", p)
     voice.style = BY_KIND.get((voice.style, kind), voice.style)

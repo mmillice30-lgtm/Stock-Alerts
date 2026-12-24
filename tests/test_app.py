@@ -477,3 +477,10 @@ def test_calls_say_the_company_name(cfg):
     assert "AMD (AMD)" not in voices.trade_opening(a, "", "casual")
     a.ticker = "ZZZZ"       # no known name
     assert "ZZZZ looks like" in voices.trade_opening(a, "", "casual")
+
+
+def test_a_persons_own_voice_and_questions_win(cfg, bland, monkeypatch):
+    from stockalerts import callprefs
+    monkeypatch.setenv("CALL_VOICE", "casual")
+    notify.place_call("Hi. Bye.", "body", cfg, prefs=callprefs.CallPrefs(voice="professional", questions=False))
+    assert bland[0]["voice"] == "Matthew" and "Any questions?" not in bland[0]["first_sentence"]

@@ -11,9 +11,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import alertlog, data, movereason, names, notify, pricealerts
+from . import alertlog, callprefs, data, movereason, names, notify, pricealerts
 from . import technicals as ta
-from .config import ROOT, env
+from .callprefs import CallPrefs
+from .config import ROOT
 
 log = logging.getLogger(__name__)
 LATEST_PATH = ROOT / "logs" / "debrief.json"       # shown in the web app
@@ -116,16 +117,15 @@ def _say_names(item: Item) -> str:
     return re.sub(rf"\b{re.escape(item.ticker)}\b", _name(item.ticker), item.text)
 
 
-def opening(lead: Item) -> str:
+def opening(lead: Item, prefs: CallPrefs) -> str:
     """The first words of a call. Bland can't play sound clips, so the voice acts out the
     celebration or the alarm; the bracketed tags are Bland's own voice directions."""
-    name = env("CALL_NAME")
-    who = f"{name}, " if name else ""
+    who = f"{prefs.name}, " if prefs.name else ""
     text = lead.text.removeprefix("Important: ")
     text = text[0].upper() + text[1:]
-    if lead.mood == "up":
+    if prefs.openings and lead.mood == "up":
         return f"[say excitedly] Woohoo! {who}good news! {text}"
-    if lead.mood == "down":
+    if prefs.openings and lead.mood == "down":
         return f"[say loudly] Alert! Alert! {who}heads up. [say confidently] {text}"
     return f"[say confidently] {who or 'Hey, '}{text[0].lower() + text[1:] if text.startswith('Watch ') else text}"
 
@@ -138,7 +138,8 @@ class Debrief:
     analysts: list[Item] = field(default_factory=list)
     watch: list[Item] = field(default_factory=list)
     prepare: list[Item] = field(default_factory=list)
-    facts: list[str] = field(default_factory=list)      # extra lines a call can answer questions from
+    stocks: list["Day"] = field(default_factory=list)   # with the ratings, what a call can answer questions from
+    rated: dict = field(default_factory=dict)
     lead: Item | None = None    # the one thing that matters most, said first
 
     @property
@@ -149,30 +150,32 @@ class Debrief:
     def next_label(self) -> str:
         return "tomorrow" if (self.next_day - self.day).days == 1 else f"{self.next_day:%A}"
 
-    def sections(self):
-        return [("What happened today", self.today), ("What analysts said", self.analysts),
+    def sections(self, analysts: bool = True):
+        return [("What happened today", self.today), ("What analysts said", self.analysts if analysts else []),
                 ("Look out for", self.watch), (f"Prepare for {self.next_label}", self.prepare)]
 
-    def text(self) -> str:
+    def text(self, analysts: bool = True) -> str:
         parts = [self.lead.text] if self.lead else []
         parts += [head.upper() + "\n" + "\n".join(f"- {i.text}" for i in items)
-                 for head, items in self.sections() if items]
+                 for head, items in self.sections(analysts) if items]
         out = "\n\n".join(parts)
         while len(out.encode()) > PUSH_LIMIT:
             out = out[:out.rindex("\n")]
         return out
 
-    def details(self) -> str:
+    def details(self, analysts: bool = True) -> str:
         """Everything a call can answer questions from: the report plus a line on each watchlist stock."""
-        return "\n\n".join([self.text()] + (["EACH STOCK\n" + "\n".join(self.facts)] if self.facts else []))
+        facts = stock_facts(self.stocks, self.rated, analysts)
+        return "\n\n".join([self.text(analysts)] + (["EACH STOCK\n" + "\n".join(facts)] if facts else []))
 
-    def spoken(self, recap: bool = False) -> str:
+    def spoken(self, recap: bool = False, prefs: CallPrefs | None = None) -> str:
         """What a call reads out: the most important thing first, then a short summary.
         A recap skips what happened and covers only what's ahead."""
+        prefs = prefs or callprefs.owner()
         parts = [f"Your quick recap for {self.next_label}." if recap else f"Your market report for {self.day:%A}."]
         if self.lead:
-            parts.insert(0, opening(self.lead))
-        for head, items in self.sections()[1 if recap else 0:]:
+            parts.insert(0, opening(self.lead, prefs))
+        for head, items in self.sections(prefs.analysts)[1 if recap else 0:]:
             lines = [i for i in items if (i.spoken or recap)
                      and not (items is not self.analysts and self.lead and i.ticker and i.ticker == self.lead.ticker)]
             lines = [_say_names(i).rstrip(".") for i in lines[:3 if items is self.today else 2]]
@@ -296,7 +299,7 @@ def analyst_views(ticker: str, changes) -> Item | None:
     return Item(lines[0] + (f", and {more} other analyst{'s' * (more > 1)} also changed their view" if more else ""), ticker)
 
 
-def stock_facts(stocks: list[Day], rated: dict) -> list[str]:
+def stock_facts(stocks: list[Day], rated: dict, analysts: bool = True) -> list[str]:
     """One line per stock for questions on a call: today's prices, our ratings and the analysts' views."""
     out = []
     for x in stocks:
@@ -307,16 +310,16 @@ def stock_facts(stocks: list[Day], rated: dict) -> list[str]:
         r = (rated.get("stocks") or {}).get(x.ticker.replace(".", "-"))
         if r:
             line += f". Ratings: day trading {r['day']}, long term {r['long']}"
-            if a := r.get("analysts"):
+            if analysts and (a := r.get("analysts")):
                 line += f". Analysts: {a['buy']} say buy, {a['hold']} hold, {a['sell']} sell"
                 if "target" in a:
                     line += f", average price target {a['target']:.2f}"
         out.append(line + ".")
     if rated.get("date"):
-        out.append(f"Ratings and analyst counts use prices through {rated['date']}. Ratings go from 0 to 100, compared "
+        out.append(f"Ratings{' and analyst counts' if analysts else ''} use prices through {rated['date']}. Ratings go from 0 to 100, compared "
                    "with other big US stocks. A high day trading rating means bigger price swings are likely. A high long "
-                   "term rating means the stock has been steadier. Neither says the price will go up, and in our tests "
-                   "analyst views did not reliably predict it either.")
+                   "term rating means the stock has been steadier. Neither says the price will go up"
+                   + (", and in our tests analyst views did not reliably predict it either." if analysts else "."))
     return out
 
 
@@ -456,7 +459,7 @@ def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records,
     if spy:
         d.prepare.append(Item(f"Market levels: SPY above {spy.high:.2f} (today's high) is a sign of strength, "
                               f"below {spy.low:.2f} (today's low) a sign of weakness", "SPY", spoken=False))
-    d.facts = stock_facts(stocks, rated or {})
+    d.stocks, d.rated = stocks, rated or {}
     d.lead = pick_lead(d, market, stocks, flagged, records, soon, near, vix_level)
     return d
 

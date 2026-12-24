@@ -8,7 +8,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import movereason, voices
+from . import callprefs, movereason, voices
 from .config import env
 from .pullback import is_pullback
 
@@ -113,18 +113,21 @@ def normalize_phone(raw: str) -> str:
 
 
 def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert",
-               at: datetime | None = None) -> None:
+               at: datetime | None = None, prefs: callprefs.CallPrefs | None = None) -> None:
     """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain.
-    With `at` (a time with a zone), Bland holds the call and places it then."""
+    With `at` (a time with a zone), Bland holds the call and places it then.
+    `prefs` is what the person being called chose."""
+    prefs = prefs or callprefs.owner()
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
-    voice = voices.current(cfg, kind)
+    voice = voices.current(cfg, kind, prefs.voice)
     task = (
         voice.instructions
         + "Speak clearly and unhurried: short sentences, one number at a time, a pause between points. "
-        + f"You open by reading the {kind} and asking if they have any questions. Then answer them, in a sentence or two "
-        "each, and ask if there is anything else. When they are done, say a short goodbye and end the call. "
+        + f"You open by reading the {kind}{' and asking if they have any questions' if prefs.questions else ''}. "
+        "If they ask something, answer in a sentence or two, "
+        "and ask if there is anything else. When they are done, say a short goodbye and end the call. "
         "Answer only from the details below. If the answer isn't there, say you don't have that; never guess or "
         "make up a number. You can explain what a trading word means. "
         "If they ask what to buy, sell or hold, say you can't tell them that, and give the facts you have instead. "
@@ -136,7 +139,7 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     payload = {
         "phone_number": normalize_phone(to),
         "task": task,
-        "first_sentence": voices.paced(f"{spoken} Any questions?"),
+        "first_sentence": voices.paced(f"{spoken} Any questions?" if prefs.questions else spoken),
         "background_track": "none",     # left out, Bland plays quiet phone static behind the voice
         "max_duration": voice.max_minutes,
         "interruptibility": 1,          # 0-4; at Bland's default of 2 a "hello?" stops the alert mid-sentence

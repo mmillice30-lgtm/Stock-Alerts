@@ -291,3 +291,26 @@ def test_calls_can_answer_questions_about_each_stock(cfg):
     assert "through 2026-12-21" in said and "Neither says the price will go up" in said
     assert "EACH STOCK" not in d.text()
     assert "FLT" in make(cfg).details() and "Ratings" not in make(cfg).details()
+
+
+def test_each_person_chooses_how_their_call_sounds(cfg, monkeypatch):
+    from stockalerts import callprefs
+    monkeypatch.setenv("CALL_NAME", "Owner")
+    quiet = callprefs.read({"name": "Ana", "voice": "Professional", "openings": False, "analysts": False,
+                            "questions": False}, cfg["call_voices"])
+    assert quiet == callprefs.CallPrefs("Ana", "professional", False, False, False)
+    d = make(cfg, rated={"date": "2026-12-21", "stocks": {"UPP": {"day": 1, "long": 2, "analysts": {
+        "buy": 9, "hold": 2, "sell": 1}}}},
+        get_analysts=lambda t, since: [__import__("types").SimpleNamespace(
+            firm="Acme", action="upgrade", new_rating="Buy", old_target=None, new_target=None)])
+    assert "What analysts said" in d.spoken() and "Owner, good news" in d.spoken()
+    said = d.spoken(prefs=quiet)
+    assert "Ana, " in said and "Owner" not in said and "Woohoo" not in said and "nalyst" not in said
+    assert "9 say buy" in d.details() and "nalyst" not in d.details(analysts=False)
+
+
+def test_bad_call_choices_fall_back():
+    from stockalerts import callprefs
+    assert callprefs.read(None) == callprefs.read({"voice": "robot", "questions": "no", "name": 7}) == callprefs.CallPrefs()
+    assert callprefs.clean_name("[say loudly] O'Neil-Ray 2! " + "x" * 50) == ("say loudly O'Neil-Ray " + "x" * 50)[:30]
+    assert callprefs.clean_name("José") == "José"

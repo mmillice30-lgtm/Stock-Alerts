@@ -207,7 +207,7 @@ def preview_debrief(cfg: dict) -> None:
 
     d = debrief.build_live(cfg, done[-1], get_daily=bars_to)
     print(f"{d.title}\n\n{d.text()}\n\nSPOKEN VERSION\n{d.spoken()}")
-    print("\nFOR QUESTIONS ON THE CALL\n" + "\n".join(d.facts))
+    print("\nFOR QUESTIONS ON THE CALL\n" + "\n".join(debrief.stock_facts(d.stocks, d.rated)))
 
 
 def health(cfg: dict) -> bool:
