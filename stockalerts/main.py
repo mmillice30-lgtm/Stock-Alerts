@@ -242,6 +242,10 @@ def debrief_call(cfg: dict, recap: bool = False) -> None:
         if at <= now:
             raise SystemExit(f"{at:%H:%M} Eastern has already passed; no call placed")
     d = debrief.build_live(cfg, now.date())
+    old = os.environ.get("REPLACES_CALL")
+    if old:
+        notify.cancel_call(old)     # stops here if it fails, so the person never gets both calls
+        print("Cancelled the earlier call")
     notify.place_call(d.spoken(recap), d.text(), cfg, kind="debrief", at=at)
     print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", d.spoken(recap))
 

@@ -220,3 +220,25 @@ def test_personal_lead_stays_out_of_the_public_app(cfg):
     d = make(cfg, daily=calm, rules=pa.parse("FLT above 100.5"))
     assert "from your 100.5 price alert" in d.lead.text
     assert "price alert" not in str(d.public_json())
+
+
+def test_replacement_is_not_placed_unless_the_old_call_was_cancelled(cfg, monkeypatch):
+    placed, status = [], ["error"]
+
+    class R:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"status": status[0]}
+    monkeypatch.setenv("REPLACES_CALL", "old-id")
+    monkeypatch.setattr(notify.requests, "post", lambda url, **k: R())
+    monkeypatch.setattr(notify, "place_call", lambda *a, **k: placed.append(a))
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 16, 30))
+    monkeypatch.setattr(debrief, "build_live", lambda c, day: make(c, day))
+    with pytest.raises(RuntimeError):
+        app.debrief_call(cfg)
+    assert placed == []
+    status[0] = "success"
+    app.debrief_call(cfg)
+    assert len(placed) == 1

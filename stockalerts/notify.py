@@ -147,6 +147,14 @@ def public_voices() -> list[dict]:
             if v.get("public") and not v.get("user_id") and "Bland Curated" in (v.get("tags") or [])]
 
 
+def cancel_call(call_id: str) -> None:
+    """Cancel a call that Bland is holding for later. Raises unless Bland confirms it."""
+    r = requests.post(f"https://api.bland.ai/v1/calls/{call_id}/stop",
+                      headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
+    if r.status_code >= 400 or r.json().get("status") != "success":
+        raise RuntimeError(f"Bland did not cancel the call ({r.status_code}): {r.text[:300]}")
+
+
 def send_call(alert, body: str, cfg: dict | None = None, move: movereason.MoveReason | None = None) -> None:
     move = move or movereason.MoveReason()
     spoken = voices.trade_opening(alert, move.spoken, voices.current(cfg).style)
