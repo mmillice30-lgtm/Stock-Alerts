@@ -1,45 +1,33 @@
 {
- "date": "2026-12-23",
- "title": "Daily debrief: Wed Dec 23",
+ "date": "2026-12-24",
+ "title": "Daily debrief: Thu Dec 24",
  "sections": [
   {
    "heading": "What happened today",
    "items": [
     {
-     "text": "Market: S&P 500 rose 0.4%, Nasdaq 100 fell 0.1%, Dow rose 0.6%",
+     "text": "Market: S&P 500 rose 0.8%, Nasdaq 100 rose 0.5%, Dow rose 0.9%",
      "ticker": ""
     },
     {
-     "text": "NFLX rose 2.7% to 64.75. Possible reason, from Stocktwits: S&P 500\u2019s Rebound Is Not An All-Clear Signal Yet, But This Market Strategist Sees Opportunity In Media Stocks Like NFLX And LYV",
-     "ticker": "NFLX"
-    },
-    {
-     "text": "V rose 1.8% to 440.47",
-     "ticker": "V"
-    },
-    {
-     "text": "COST rose 1.6% to 1046.57",
-     "ticker": "COST"
-    },
-    {
-     "text": "AMD fell 3.4% to 487.62. Possible reason, from 24/7 Wall St.: Nvidia Fell 4.6% and AMD Dropped 5.8%.",
-     "ticker": "AMD"
-    },
-    {
-     "text": "CRM fell 1.0% to 153.79",
+     "text": "CRM rose 1.9% to 156.65",
      "ticker": "CRM"
     },
     {
-     "text": "2 trade alerts today",
+     "text": "V rose 1.5% to 447.44",
+     "ticker": "V"
+    },
+    {
+     "text": "MSFT rose 1.4% to 466.63",
+     "ticker": "MSFT"
+    },
+    {
+     "text": "AMD fell 1.3% to 481.10",
+     "ticker": "AMD"
+    },
+    {
+     "text": "No trade alerts today",
      "ticker": ""
-    },
-    {
-     "text": "AVGO alert at 396.42: target hit (+0.70%)",
-     "ticker": "AVGO"
-    },
-    {
-     "text": "META alert at 730.67: stopped out (-0.08%)",
-     "ticker": "META"
     }
    ]
   },
@@ -47,24 +35,32 @@
    "heading": "Look out for",
    "items": [
     {
-     "text": "AMD closed below its 50-day average (489.84)",
+     "text": "CRM looks oversold (RSI 27), so a bounce is more likely",
+     "ticker": "CRM"
+    },
+    {
+     "text": "V hit a new 52-week high",
+     "ticker": "V"
+    },
+    {
+     "text": "AMD closed below its 50-day average (485.44)",
      "ticker": "AMD"
     },
     {
-     "text": "CRM looks oversold (RSI 22), so a bounce is more likely",
-     "ticker": "CRM"
+     "text": "GOOGL closed back above its 50-day average (292.62)",
+     "ticker": "GOOGL"
     }
    ]
   },
   {
-   "heading": "Prepare for tomorrow",
+   "heading": "Prepare for Monday",
    "items": [
     {
-     "text": "Short day: the market closes early, at 11:00 AM MT",
+     "text": "The market is closed until Monday, December 28",
      "ticker": ""
     },
     {
-     "text": "Market levels: SPY above 734.81 (today's high) is a sign of strength, below 726.95 (today's low) a sign of weakness",
+     "text": "Market levels: SPY above 740.47 (today's high) is a sign of strength, below 736.28 (today's low) a sign of weakness",
      "ticker": "SPY"
     }
    ]
