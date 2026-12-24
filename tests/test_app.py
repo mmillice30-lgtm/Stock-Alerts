@@ -44,7 +44,9 @@ def make_daily(trend=0.001, n=250):
 
 @pytest.fixture
 def cfg():
-    return load_config()
+    c = load_config()
+    c["signals"]["strategy"] = "daytrade"   # the pullback strategy has its own tests
+    return c
 
 
 def test_indicators_sane():

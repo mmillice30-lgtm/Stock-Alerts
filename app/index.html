@@ -254,6 +254,8 @@ const LEVELS = {
 };
 const lv = () => level || "intermediate";
 const PLAIN = [
+  [/lower over 5 days/, "it has dropped sharply over the last few days"],
+  [/above its 200-day average/, "its long-term trend is still up"],
   [/above VWAP/i, "trading above today's average price"],
   [/below VWAP/i, "trading below today's average price"],
   [/9 EMA above 21 EMA/i, "the short-term trend is up"],
@@ -280,7 +282,7 @@ function plainReason(r){
   if (fund) out += " The company: " + fund.replace(/Watch:/, "Keep in mind:").trim();
   return out.trim();
 }
-const OUTCOME_PLAIN = { "Target hit": "Reached the goal price", "Stopped out": "Hit the safety exit", "Closed at end of day": "Ended the day without hitting either" };
+const OUTCOME_PLAIN = { "Target hit": "Reached the goal price", "Stopped out": "Hit the safety exit", "Closed at end of day": "Ended the day without hitting either", "Closed after 10 days": "Ran 10 days without hitting either" };
 const CFG = window.TRADELOG_CONFIG || {};
 const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
 let sb = null, session = null;
@@ -397,6 +399,8 @@ function plLine(t){
   return `<div class="pl ${cls}">${p.total != null ? money(p.total) + " · " : ""}${p.pct >= 0 ? "+" : ""}${p.pct.toFixed(2)}%</div>`;
 }
 
+const isPullback = a => a.setup === "Pullback in an uptrend";
+const ratingText = a => isPullback(a) ? `won ${esc(Math.round(a.confidence))}% in past tests` : `strength ${esc(Math.round(a.confidence))}/100`;
 function alertCard(a){
   const t = tradeFor(a.id), L = lv();
   const long = a.direction !== "short";
@@ -415,18 +419,19 @@ function alertCard(a){
         <div><span>Goal</span><b class="up">$${a.target?.toFixed(2)}</b><small>+${Math.abs(pct(a.target)).toFixed(1)}%</small></div>
       </div>
       <p class="why">${esc(plainReason(a.reason))}</p>
+      ${isPullback(a) ? `<p class="why">In past tests, about ${esc(Math.round(a.confidence))} out of 100 trades like this made money. The plan is to hold it for up to 10 trading days.</p>` : ""}
       ${res}${plLine(t)}
       <div class="meta">${when}. If the price drops to the safety exit, the idea didn't work, so selling there keeps a loss small.</div>
       ${btn}</article>`;
   }
   const outcome = a.outcome && a.outcome !== "Open" ? ` · Result: ${esc(a.outcome)}` : "";
   const raw = L === "advanced" ? `<div class="raw">
-      <span>Strength <b>${esc(Math.round(a.confidence))}</b></span><span>Technical <b>${a.tech ?? "–"}</b></span><span>Fundamental <b>${a.fund ?? "–"}</b></span>
+      ${isPullback(a) ? `<span>Won in past tests <b>${esc(Math.round(a.confidence))}%</b></span>` : `<span>Strength <b>${esc(Math.round(a.confidence))}</b></span><span>Technical <b>${a.tech ?? "–"}</b></span>`}<span>Fundamental <b>${a.fund ?? "–"}</b></span>
       <span>RSI <b>${a.rsi ?? "–"}</b></span><span>Volume <b>${a.rvol != null ? a.rvol + "×" : "–"}</b></span>
       <span>Risk/share <b>${a.entry && a.stop ? (Math.abs(a.entry - a.stop)).toFixed(2) : "–"}</b></span>
       ${a.rMult != null ? `<span>R <b>${a.rMult}</b></span>` : ""}${a.closedAt ? `<span>Closed <b>${esc(String(a.closedAt).slice(11))}</b></span>` : ""}</div>` : "";
   return `<article class="card${mine ? " mine" : ""}">
-    ${head}<span class="tag ${long ? "long" : "short"}">${long ? "Buy" : "Short"} · strength ${esc(Math.round(a.confidence))}/100</span></div>
+    ${head}<span class="tag ${long ? "long" : "short"}">${long ? "Buy" : "Short"} · ${ratingText(a)}</span></div>
     <div class="meta">${when} · ${esc(a.setup)}${outcome}${a.resultPct != null && outcome ? ` (${a.resultPct >= 0 ? "+" : ""}${a.resultPct.toFixed(2)}%)` : ""}</div>
     ${levels(a, t)}
     ${raw}
