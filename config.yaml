@@ -26,6 +26,14 @@ scan:
   max_alerts_per_ticker_per_day: 1
 
 signals:
+  strategy: pullback           # pullback = 1-10 day trades; daytrade = the original same-day trades
+  pullback:
+    max_rsi2: 10               # how sharp the dip must be (2-day RSI below this)
+    stop_atr: 2.5              # stop = entry - 2.5 x the stock's average daily range
+    target_atr: 1.5            # target = entry + 1.5 x the same
+    max_days: 10               # get out at the close of the 10th trading day
+    past_win_rate: 60          # % of these trades that made money after costs, 2021-2026 test
+  # The settings below are for strategy: daytrade, except min_fundamental_score, which both use.
   min_confidence: 70           # 0-100; only alert at or above this
   min_fundamental_score: 50    # 0-100; skip weak companies
   min_relative_volume: 1.3     # today's volume vs. normal for this time of day

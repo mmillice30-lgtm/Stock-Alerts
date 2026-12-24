@@ -1,31 +1,34 @@
 # Stock Alerts
 
 Watches a list of US stocks during market hours and sends an alert to your phone
-when it finds a day-trade setup that also passes a fundamental quality check.
+when it finds a trade setup that also passes a fundamental quality check.
 Every alert is logged to `logs/alerts.csv` (and optionally a Google Sheet), and
 after the close the app fills in whether the trade hit its target, was stopped
-out, or closed flat.
+out, or ran out of time.
 
 **Alerts are information only. This app never places trades.**
 
 ## How it decides
 
-Every 5 minutes (9:45 AM to 3:30 PM Eastern) it looks at each stock:
+`signals.strategy` in `config.yaml` picks the kind of trade.
 
-1. **Technical (day-trading) score, 0-100**, from 5-minute bars: price vs. VWAP,
-   9/21 EMA trend and crossovers, MACD momentum, RSI (strong but not overbought),
-   opening-range breakout, relative volume vs. the same time on prior days, and
-   the daily trend (50/200-day averages). Stretched moves far from VWAP and
-   overbought RSI are penalised so it doesn't chase.
-2. **Fundamental score, 0-100**: revenue and earnings growth, profit margin, ROE,
-   debt, valuation (PEG or forward P/E), free cash flow, analyst rating and
-   upside to the analyst target.
-3. **Confidence** = 65% technical + 35% fundamental. It alerts only when
-   confidence is at least 70, fundamentals are at least 50, and volume is at
-   least 1.3x normal. One alert per stock per day.
-4. **Entry / stop / target**: entry is the current price, stop is 1.5x the
-   5-minute ATR below (tightened to just under VWAP when that's closer), and the
-   target is 2x the risk.
+**`pullback` (default): 1-10 day trades.** It alerts when all of these are true:
+
+1. The stock closed above its 200-day average (long-term uptrend).
+2. It has just dropped sharply (2-day RSI below 10).
+3. Its fundamental score is at least 50 of 100: revenue and earnings growth, profit margin, ROE, debt,
+   valuation, free cash flow, analyst rating and target.
+
+Entry is the current price, the stop is 2.5x the average daily range below, and the target is 1.5x above.
+If neither is hit, the trade closes on the 10th trading day. A stock isn't alerted again while its trade is open.
+
+**The rating is a past win rate:** about 60 of 100 trades like this made money after costs in the 2021-2026
+test. It is the same for every alert of this kind, and the setup did not beat simply holding the average stock.
+See [research/README.md](research/README.md).
+
+**`daytrade`: the original same-day trades**, scored 0-100 (65% chart, 35% company) from 5-minute bars: VWAP,
+9/21 EMA, MACD, RSI, opening-range breakout and volume. In testing this score did not predict winners, and the
+trades lost money after costs.
 
 All the thresholds and the watchlist are in `config.yaml`.
 
