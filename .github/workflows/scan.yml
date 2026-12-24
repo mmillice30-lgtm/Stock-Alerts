@@ -14,6 +14,12 @@ on:
       command:
         description: "scan, outcomes, health, test-alert, preview or voices"
         default: "health"
+      call_at:
+        description: "For debrief-call and recap-call: time today, HH:MM Eastern (empty = now)"
+        default: ""
+      replaces_call:
+        description: "For debrief-call and recap-call: Bland ID of a waiting call to cancel first"
+        default: ""
       voice:
         description: "Call voice to try with test-alert"
         type: choice
@@ -43,12 +49,15 @@ jobs:
       - name: Run
         env:
           COMMAND: ${{ inputs.command }}
+          REPLACES_CALL: ${{ inputs.replaces_call }}
+          CALL_AT: ${{ inputs.call_at }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
           CALL_VOICE: ${{ inputs.voice != 'saved setting' && inputs.voice || '' }}
           ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}
+          CALL_NAME: ${{ secrets.CALL_NAME }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}

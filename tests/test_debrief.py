@@ -31,7 +31,7 @@ def bars(change=0.0, vol=1.0, end=DAY, n=60):
     return df
 
 
-DAILY = {"SPY": bars(0.01), "QQQ": bars(0.02), "DIA": bars(-0.005), "^VIX": bars(0.0),
+DAILY = {"SPY": bars(0.01), "QQQ": bars(0.02), "DIA": bars(-0.005), "^VIX": bars(0.0) * 0.15,
          "UPP": bars(0.05, vol=2.5), "DWN": bars(-0.04), "FLT": bars(0.0)}
 
 
@@ -156,7 +156,7 @@ def test_call_reads_the_debrief(cfg, monkeypatch):
     d = make(cfg)
     assert notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg) == ["push", "call"]
     spoken, kind = calls[0]
-    assert kind == "debrief" and "daily debrief for Tuesday" in spoken and "2.5 times its normal" in spoken
+    assert kind == "debrief" and "report for Tuesday" in spoken and "Dow fell 0.5%" in spoken
 
 
 def test_reason_can_come_from_group_news(monkeypatch):
@@ -167,3 +167,114 @@ def test_reason_can_come_from_group_news(monkeypatch):
     look = debrief._reason_for(DAY, lambda t: bars())
     assert look("UPP", -3.0) == "Possible reason, from Wire: Chip stocks sink as orders slow"
     assert look("UPP", 3.0) is None
+
+
+def test_recent_pushes(monkeypatch):
+    class R:
+        text = '{"event":"open","time":1}\n{"event":"message","time":2,"title":"Daily debrief","message":"x"}\n'
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setenv("NTFY_TOPIC", "t")
+    monkeypatch.setattr(notify.requests, "get", lambda url, params, timeout: R())
+    assert notify.recent_pushes() == [(2, "Daily debrief")]
+
+
+def test_extra_call_is_held_until_the_chosen_time(cfg, monkeypatch):
+    sent = []
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"status": "success"}
+    monkeypatch.setenv("BLAND_API_KEY", "k")
+    monkeypatch.setenv("ALERT_PHONE_TO", "+15550001111")
+    monkeypatch.setenv("CALL_AT", "17:00")
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, headers, timeout: sent.append(json) or R())
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 16, 30))
+    monkeypatch.setattr(debrief, "build_live", lambda c, day: make(c, day))
+    app.debrief_call(cfg, recap=True)
+    assert sent[0]["start_time"] == "2026-12-22 17:00:00 -05:00"
+    assert "recap" in sent[0]["first_sentence"] and "What happened today" not in sent[0]["first_sentence"]
+    monkeypatch.setenv("CALL_AT", "16:00")
+    with pytest.raises(SystemExit):
+        app.debrief_call(cfg)
+    assert len(sent) == 1
+
+
+def test_call_opens_with_what_matters_most(cfg):
+    said = make(cfg).spoken()       # UPP is up 5%, the biggest move
+    assert said.index("UPP rose 5.0%") < said.index("S&P 500")
+    calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
+    quiet = make(cfg, daily=calm).spoken()
+    assert "Nothing urgent today" in quiet and "Important" not in quiet
+    due = make(cfg, daily=calm, get_earnings=lambda t: [date(2026, 12, 23)] if t == "FLT" else [])
+    assert "FLT is due to report earnings tomorrow" in due.spoken()
+    result = [{"Time (ET)": "2026-12-22 11:00", "Ticker": "FLT", "Entry": "101", "Outcome": "Stopped out", "Result %": "-1"}]
+    assert "FLT alert hit its stop price" in make(cfg, daily=calm, records=result).spoken()
+
+
+def test_personal_lead_stays_out_of_the_public_app(cfg):
+    calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
+    d = make(cfg, daily=calm, rules=pa.parse("FLT above 100.5"))
+    assert "from your 100.5 price alert" in d.lead.text
+    assert "price alert" not in str(d.public_json())
+
+
+def test_replacement_is_not_placed_unless_the_old_call_was_cancelled(cfg, monkeypatch):
+    placed, answer = [], [{"data": None, "errors": [{"message": "Call not found"}]}]
+
+    class R:
+        status_code = 200
+
+        @property
+        def text(self):
+            return str(answer[0])
+
+        def json(self):
+            return answer[0]
+    monkeypatch.setenv("REPLACES_CALL", "old-id")
+    monkeypatch.setattr(notify.requests, "post", lambda url, **k: R())
+    monkeypatch.setattr(notify, "place_call", lambda *a, **k: placed.append(a))
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 16, 30))
+    monkeypatch.setattr(debrief, "build_live", lambda c, day: make(c, day))
+    with pytest.raises(RuntimeError):
+        app.debrief_call(cfg)
+    assert placed == []
+    answer[0] = {"data": {"message": "Stopped call successfully."}, "errors": None}
+    app.debrief_call(cfg)
+    assert len(placed) == 1
+
+
+def test_opening_celebrates_or_warns_and_uses_the_name(cfg, monkeypatch):
+    monkeypatch.setenv("CALL_NAME", "Sam")
+    calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
+    assert make(cfg).spoken().startswith("[say excitedly] Woohoo! Sam, good news! UPP rose 5.0%")
+    crash = {**calm, "DWN": bars(-0.06)}
+    assert make(cfg, daily=crash).spoken().startswith("[say loudly] Alert! Alert! Sam, heads up.")
+    assert make(cfg, daily=calm).spoken().startswith("Hey Sam. Nothing urgent today")
+    assert "[say" not in make(cfg).text()
+
+
+def test_analyst_news_is_in_the_report_only_when_it_matters(cfg):
+    from types import SimpleNamespace as NS
+
+    def change(firm, action, old=None, new=None, rating="Buy"):
+        return NS(day=DAY, firm=firm, action=action, old_rating="Hold", new_rating=rating, old_target=old, new_target=new)
+    asked = []
+    views = {"UPP": [change("Big Bank", "target", 100, 125), change("Acme", "upgrade")],
+             "DWN": [change("Acme", "target", 100, 80)], "FLT": [change("Acme", "keep", 100, 102)]}
+
+    def get(ticker, since):
+        asked.append(since)
+        return views[ticker]
+    d = make(cfg, get_analysts=get)
+    assert [i.text for i in d.analysts] == ["Acme upgraded UPP to Buy, and 1 other analyst also changed their view",
+                                            "Acme cut its DWN price target from $100 to $80"]
+    assert set(asked) == {DAY}
+    assert "What analysts said. Acme upgraded UPP to Buy" in d.spoken()
+
+    def broken(ticker, since):
+        raise RuntimeError("down")
+    assert "analysts" not in make(cfg, get_analysts=broken).spoken()

@@ -1,7 +1,9 @@
 """Deliver alerts: phone push (ntfy, free), phone call (Bland AI), text (Twilio) and email (SMTP)."""
+import json
 import logging
 import smtplib
 import ssl
+from datetime import datetime
 from email.message import EmailMessage
 
 import requests
@@ -68,20 +70,33 @@ def send_email(subject: str, body: str, to: str | None = None) -> None:
             s.send_message(msg)
 
 
-def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None) -> None:
+def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None,
+              tag: str = "chart_with_upwards_trend") -> None:
     """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name.
     Pass topic to send to someone else's ntfy name (app users' price notifications)."""
     topic = topic or env("NTFY_TOPIC")
     if not topic:
         raise RuntimeError("Push not configured: set NTFY_TOPIC")
     server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
-    headers = {"Title": title, "Priority": "high", "Tags": "chart_with_upwards_trend"}
+    headers = {"Title": title, "Priority": "high", "Tags": tag}
     if ticker and ticker != "TEST":
         headers["Click"] = f"https://finance.yahoo.com/quote/{ticker}"
     if click:
         headers["Click"] = click
     r = requests.post(f"{server}/{topic}", data=body.encode("utf-8"), headers=headers, timeout=30)
     r.raise_for_status()
+
+
+def recent_pushes() -> list[tuple[int, str]]:
+    """(time, title) of the notifications ntfy accepted for NTFY_TOPIC. It keeps them for about 12 hours."""
+    topic = env("NTFY_TOPIC")
+    if not topic:
+        raise RuntimeError("Push not configured: set NTFY_TOPIC")
+    server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    r = requests.get(f"{server}/{topic}/json", params={"poll": "1", "since": "all"}, timeout=30)
+    r.raise_for_status()
+    messages = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    return [(m["time"], m.get("title", "")) for m in messages if m.get("event") == "message"]
 
 
 def normalize_phone(raw: str) -> str:
@@ -97,8 +112,10 @@ def normalize_phone(raw: str) -> str:
     return "+" + digits
 
 
-def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert") -> None:
-    """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain."""
+def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert",
+               at: datetime | None = None) -> None:
+    """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain.
+    With `at` (a time with a zone), Bland holds the call and places it then."""
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
@@ -123,6 +140,8 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     }
     if voice.sound:
         payload["voice"] = voice.sound
+    if at:
+        payload["start_time"] = at.strftime("%Y-%m-%d %H:%M:%S %:z")
     if env("BLAND_FROM"):
         payload["from"] = env("BLAND_FROM")
     r = requests.post("https://api.bland.ai/v1/calls", json=payload,
@@ -139,6 +158,15 @@ def public_voices() -> list[dict]:
     r.raise_for_status()
     return [v for v in r.json().get("voices", [])
             if v.get("public") and not v.get("user_id") and "Bland Curated" in (v.get("tags") or [])]
+
+
+def cancel_call(call_id: str) -> None:
+    """Cancel a call that Bland is holding for later. Raises unless Bland confirms it."""
+    r = requests.post(f"https://api.bland.ai/v1/calls/{call_id}/stop",
+                      headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
+    ok = r.status_code < 400 and not r.json().get("errors") and "success" in r.text.lower()
+    if not ok:      # a good answer looks like {"data": {"message": "Stopped call successfully."}, "errors": null}
+        raise RuntimeError(f"Bland did not cancel the call ({r.status_code}): {r.text[:300]}")
 
 
 def send_call(alert, body: str, cfg: dict | None = None, move: movereason.MoveReason | None = None) -> None:
@@ -173,10 +201,12 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
     return sent
 
 
-def deliver_debrief(title: str, text: str, spoken: str, cfg: dict) -> list[str]:
+def deliver_debrief(title: str, text: str, spoken: str, cfg: dict, mood: str = "") -> list[str]:
     """Send the daily debrief on the channels picked in debrief.send_by."""
+    # ntfy shows the tag as an emoji: confetti on a good day, a siren on a bad one
+    tag = {"up": "tada", "down": "rotating_light"}.get(mood, "chart_with_upwards_trend")
     channels = {
-        "push": lambda: send_push(title, text, click=cfg["debrief"].get("app_url", "")),
+        "push": lambda: send_push(title, text, click=cfg["debrief"].get("app_url", ""), tag=tag),
         "call": lambda: place_call(spoken, text, cfg, kind="debrief"),
         "email": lambda: send_email(title, text),
     }
