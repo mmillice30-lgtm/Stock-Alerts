@@ -278,3 +278,15 @@ def test_analyst_news_is_in_the_report_only_when_it_matters(cfg):
     def broken(ticker, since):
         raise RuntimeError("down")
     assert "analysts" not in make(cfg, get_analysts=broken).spoken()
+
+
+def test_calls_can_answer_questions_about_each_stock(cfg):
+    rated = {"date": "2026-12-21", "stocks": {"UPP": {"day": 60, "long": 40, "analysts": {
+        "buy": 9, "hold": 2, "sell": 1, "target": 120.0}}, "DWN": {"day": 10, "long": 90}}}
+    d = make(cfg, rated=rated)
+    said = d.details()
+    assert said.startswith(d.text())
+    assert "Ratings: day trading 60, long term 40. Analysts: 9 say buy, 2 hold, 1 sell, average price target 120.00." in said
+    assert "through 2026-12-21" in said and "Neither says the price will go up" in said
+    assert "EACH STOCK" not in d.text()
+    assert "FLT" in make(cfg).details() and "Ratings" not in make(cfg).details()

@@ -138,6 +138,7 @@ class Debrief:
     analysts: list[Item] = field(default_factory=list)
     watch: list[Item] = field(default_factory=list)
     prepare: list[Item] = field(default_factory=list)
+    facts: list[str] = field(default_factory=list)      # extra lines a call can answer questions from
     lead: Item | None = None    # the one thing that matters most, said first
 
     @property
@@ -160,6 +161,10 @@ class Debrief:
         while len(out.encode()) > PUSH_LIMIT:
             out = out[:out.rindex("\n")]
         return out
+
+    def details(self) -> str:
+        """Everything a call can answer questions from: the report plus a line on each watchlist stock."""
+        return "\n\n".join([self.text()] + (["EACH STOCK\n" + "\n".join(self.facts)] if self.facts else []))
 
     def spoken(self, recap: bool = False) -> str:
         """What a call reads out: the most important thing first, then a short summary.
@@ -291,6 +296,30 @@ def analyst_views(ticker: str, changes) -> Item | None:
     return Item(lines[0] + (f", and {more} other analyst{'s' * (more > 1)} also changed their view" if more else ""), ticker)
 
 
+def stock_facts(stocks: list[Day], rated: dict) -> list[str]:
+    """One line per stock for questions on a call: today's prices, our ratings and the analysts' views."""
+    out = []
+    for x in stocks:
+        line = (f"{_name(x.ticker)} ({x.ticker}): {moved(x.change)} to {x.close:.2f}, "
+                f"day's range {x.low:.2f} to {x.high:.2f}")
+        if x.rsi == x.rsi:      # not NaN
+            line += f", RSI {x.rsi:.0f}"
+        r = (rated.get("stocks") or {}).get(x.ticker.replace(".", "-"))
+        if r:
+            line += f". Ratings: day trading {r['day']}, long term {r['long']}"
+            if a := r.get("analysts"):
+                line += f". Analysts: {a['buy']} say buy, {a['hold']} hold, {a['sell']} sell"
+                if "target" in a:
+                    line += f", average price target {a['target']:.2f}"
+        out.append(line + ".")
+    if rated.get("date"):
+        out.append(f"Ratings and analyst counts use prices through {rated['date']}. Ratings go from 0 to 100, compared "
+                   "with other big US stocks. A high day trading rating means bigger price swings are likely. A high long "
+                   "term rating means the stock has been steadier. Neither says the price will go up, and in our tests "
+                   "analyst views did not reliably predict it either.")
+    return out
+
+
 def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records, soon, near, vix_level) -> Item:
     """The one thing that matters most right now and why. Says so plainly when nothing is urgent."""
     found: list[tuple[float, Item]] = []
@@ -336,7 +365,7 @@ def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records
 
 
 def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records, rules, reason_for=None,
-          get_analysts=None) -> Debrief:
+          get_analysts=None, rated=None) -> Debrief:
     """Put the debrief together. The get_* functions fetch data, so tests can pass fakes."""
     tz = ZoneInfo(cfg["debrief"]["timezone"])
     upcoming = sessions(day + timedelta(days=1), day + timedelta(days=10))
@@ -425,6 +454,7 @@ def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records,
     if spy:
         d.prepare.append(Item(f"Market levels: SPY above {spy.high:.2f} (today's high) is a sign of strength, "
                               f"below {spy.low:.2f} (today's low) a sign of weakness", "SPY", spoken=False))
+    d.facts = stock_facts(stocks, rated or {})
     d.lead = pick_lead(d, market, stocks, flagged, records, soon, near, vix_level)
     return d
 
@@ -474,12 +504,21 @@ def _analyst_changes():
     return analysts.recent_changes
 
 
+def _rated() -> dict:
+    """The latest saved stock ratings, or nothing if they can't be read."""
+    try:
+        return json.loads((ROOT / "logs" / "ratings.json").read_text())
+    except (OSError, ValueError) as e:
+        log.warning("debrief: ratings unavailable: %s", e)
+        return {}
+
+
 def build_live(cfg: dict, day: date, get_daily=data.daily) -> Debrief:
     fired = pricealerts.fired_keys()
     return build(cfg, day, get_daily=get_daily, get_earnings=_earnings_dates, get_events=_economic_events,
                  records=alertlog.CsvLog().records(),
                  rules=[r for r in pricealerts.load_rules() if r.key not in fired],
-                 reason_for=_reason_for(day, get_daily), get_analysts=_analyst_changes())
+                 reason_for=_reason_for(day, get_daily), get_analysts=_analyst_changes(), rated=_rated())
 
 
 def send(cfg: dict, now: datetime) -> list[str]:
@@ -487,7 +526,8 @@ def send(cfg: dict, now: datetime) -> list[str]:
     d = build_live(cfg, now.date())
     LATEST_PATH.parent.mkdir(parents=True, exist_ok=True)
     LATEST_PATH.write_text(json.dumps(d.public_json(), indent=1) + "\n")
-    sent = notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg, mood=d.lead.mood if d.lead else "")
+    sent = notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg, mood=d.lead.mood if d.lead else "",
+                                  details=d.details())
     if not sent:
         raise RuntimeError("the debrief could not be delivered on any channel")
     new = not SENT_PATH.exists()

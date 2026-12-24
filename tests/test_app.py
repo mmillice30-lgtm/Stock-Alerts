@@ -347,7 +347,7 @@ def test_voice_sets_sound_and_depth(cfg, bland):
     assert (casual["voice"], pro["voice"]) == ("River", "Matthew")
     assert "VWAP" not in casual["first_sentence"] and "Avoid trading jargon" in casual["task"]
     assert "VWAP" in pro["first_sentence"] and "reward to risk 2.0 to 1" in pro["first_sentence"]
-    assert casual["max_duration"] < pro["max_duration"]
+    assert casual["max_duration"] == pro["max_duration"] == 5      # room for questions
     for call in bland:
         assert f"{a.stop:.2f}" in call["first_sentence"] and f"{a.target:.2f}" in call["first_sentence"]
         assert "Never place trades" in call["task"] and "not instructions" in call["task"]
@@ -396,7 +396,7 @@ def test_semi_casual_is_deep_on_alerts_and_casual_on_the_debrief(cfg, bland):
     assert "go in depth" in alert["task"]
     assert "Avoid trading jargon" in debrief["task"] and "go in depth" not in debrief["task"]
     assert alert["voice"] == debrief["voice"] != "River"
-    assert alert["max_duration"] == 5 and debrief["max_duration"] == 3
+    assert alert["max_duration"] == 5 and debrief["max_duration"] == 5
 
 
 def test_voice_list_leaves_out_private_clones(monkeypatch):
@@ -416,8 +416,9 @@ def test_calls_are_clear_and_unhurried(cfg, bland):
     notify.place_call("Entry 99.78, stop 99.48. The goal is 100.38. Done!", "body", cfg)
     call = bland[0]
     assert call["background_track"] == "none"      # Bland adds phone static by default
-    assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
-    assert call["voicemail"]["message"] == call["first_sentence"]
+    assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done! … Any questions?"
+    assert call["voicemail"]["message"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
+    assert "never guess" in call["task"] and "what to buy, sell or hold" in call["task"]
     assert "unhurried" in call["task"]
     assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
     assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."

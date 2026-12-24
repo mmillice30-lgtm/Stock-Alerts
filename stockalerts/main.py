@@ -207,6 +207,7 @@ def preview_debrief(cfg: dict) -> None:
 
     d = debrief.build_live(cfg, done[-1], get_daily=bars_to)
     print(f"{d.title}\n\n{d.text()}\n\nSPOKEN VERSION\n{d.spoken()}")
+    print("\nFOR QUESTIONS ON THE CALL\n" + "\n".join(d.facts))
 
 
 def health(cfg: dict) -> bool:
@@ -257,7 +258,7 @@ def debrief_call(cfg: dict, recap: bool = False) -> None:
     if old:
         notify.cancel_call(old)     # stops here if it fails, so the person never gets both calls
         print("Cancelled the earlier call")
-    notify.place_call(d.spoken(recap), d.text(), cfg, kind="debrief", at=at)
+    notify.place_call(d.spoken(recap), d.details(), cfg, kind="debrief", at=at)
     print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", d.spoken(recap))
 
 
