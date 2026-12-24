@@ -139,6 +139,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
     <p class="note" id="rnote"></p>
     <label class="rsearch">Look up a stock<input id="r_q" autocomplete="off" placeholder="AAPL" style="text-transform:uppercase"></label>
     <div id="rlist"></div>
+    <button type="button" id="r_all" hidden></button>
     <p class="note" id="rfoot"></p>
   </details>
   <div class="bar"><h2 id="listTitle">Alerts</h2>
@@ -386,7 +387,7 @@ function drawDebrief(){
 }
 
 // Day-trading and long-term ratings, plus what analysts say. Written once a day by the ratings job.
-let ratings = null;
+let ratings = null, allRatings = false;
 async function loadRatings(){
   try {
     const r = await fetch("../logs/ratings.json?t=" + Date.now(), {cache: "no-store"});
@@ -415,8 +416,10 @@ function drawRatings(){
   const q = $("r_q").value.trim().toUpperCase().replace(".", "-"), mine = stocks.map(x => x.ticker);
   const show = q ? [q] : (mine.length ? mine : ratings.watchlist);
   const main = order[0];
+  const few = show.length > 4 && !allRatings;
+  $("r_all").hidden = !few; $("r_all").textContent = `Show all ${show.length}`;
   $("rlist").innerHTML = show.map(t => [t, ratings.stocks[t.replace(".", "-")]])
-    .sort((a, b) => (b[1]?.[main] ?? -1) - (a[1]?.[main] ?? -1))
+    .sort((a, b) => (b[1]?.[main] ?? -1) - (a[1]?.[main] ?? -1)).slice(0, few ? 4 : undefined)
     .map(([t, r]) => `<div class="rcard"><span class="tk">${esc(t)}${nameOf(t) ? `<span class="co">${esc(nameOf(t))}</span>` : ""}</span>${
       r ? order.map(k => rateRow(k, r[k])).join("") + `<div class="meta">${esc(analystLine(r.analysts))}</div>` : '<div class="meta">Not rated. We rate the S&amp;P 500, about 500 of the biggest US companies.</div>'}</div>`).join("");
   $("rnote").innerHTML = `Each rating is 0 to 100, compared with ${ratings.count} big US stocks. <b>A high rating doesn't mean the price will go up.</b>`;
@@ -424,6 +427,7 @@ function drawRatings(){
   $("ratings").hidden = false;
 }
 $("r_q").addEventListener("input", drawRatings);
+$("r_all").addEventListener("click", () => { allRatings = true; drawRatings(); });
 
 function tradeFor(alertId){ return trades.find(t => t.alertId === alertId); }
 function pnl(t){
