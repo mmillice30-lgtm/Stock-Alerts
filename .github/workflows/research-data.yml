@@ -8,7 +8,7 @@ on:
     paths: [research/fetch_data.py, .github/workflows/research-data.yml]
 
 permissions:
-  contents: read
+  contents: write   # to attach the files to a draft (private) release
 
 jobs:
   fetch:
@@ -21,9 +21,10 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt pyarrow requests
       - run: python research/fetch_data.py out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: research-data
-          path: out
-          retention-days: 3
+      - name: Save to a draft release (only people with write access can see it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -cf research-data.tar -C out .
+          gh release create research-data-${{ github.run_id }} research-data.tar --draft \
+            --title "Research data (temporary)" --notes "Price history for the rating backtest. Safe to delete."
