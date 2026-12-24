@@ -65,7 +65,8 @@ def view(rating: str) -> str | None:
 
 
 def summary(ticker: str, price: float, today: date, last_split: date | None = None) -> dict | None:
-    """Each firm's latest word from the past year: how many say buy, hold or sell, and their average target."""
+    """Each firm's latest word from the past year: how many say buy, hold or sell, and the average
+    target from the past 120 days."""
     count, targets, seen = {"buy": 0, "hold": 0, "sell": 0}, [], set()
     changes = recent_changes(ticker, today - timedelta(days=365))
     for c in changes:
@@ -74,7 +75,8 @@ def summary(ticker: str, price: float, today: date, last_split: date | None = No
         seen.add(c.firm)
         if view(c.new_rating):
             count[view(c.new_rating)] += 1
-        if c.new_target and not (last_split and c.day < last_split):   # targets from before a split are off
+        # Old targets lag the price, and targets from before a split are off
+        if c.new_target and (today - c.day).days <= 120 and not (last_split and c.day < last_split):
             targets.append(c.new_target)
     if not sum(count.values()):
         return None
