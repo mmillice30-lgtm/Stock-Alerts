@@ -194,7 +194,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   </div>
   <div id="callrow" hidden>
     <h3 style="margin:6px 0 4px;font-size:15px">Alert calls</h3>
-    <label>What should we call you on the phone?<input id="cp_name" maxlength="40" autocomplete="given-name" placeholder="Your first name"></label>
+    <label>What should we call you on the phone?<input id="cp_name" maxlength="30" autocomplete="given-name" placeholder="Your first name"></label>
     <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin-top:8px"><input id="x_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none"><span id="x_calltext">It's OK to call me with stock alerts.</span></label>
     <details id="cp_more" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Call options</summary>
       <div style="display:grid;gap:8px;margin-top:8px">
@@ -203,8 +203,8 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
           <option value="semi-casual">Relaxed: friendly, more detail on alerts</option>
           <option value="professional">Professional: trading terms, full detail</option>
         </select></label>
-        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_openings" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Cheer on big up days, sound the alarm on big down days</label>
-        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_analysts" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Tell me when analysts upgrade, downgrade or change price targets</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_openings" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Daily report: cheer on big up days, sound the alarm on big down days</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_analysts" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Daily report: tell me when analysts upgrade, downgrade or change price targets</label>
         <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_questions" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Ask "Any questions?" at the end so I can talk back</label>
       </div>
     </details>
@@ -646,7 +646,7 @@ $("themeopts").addEventListener("click", e => {
   drawTheme();
 });
 async function saveCallPrefs(){
-  callPrefs = { name: $("cp_name").value.trim().slice(0, 40), voice: $("cp_voice").value,
+  callPrefs = { name: $("cp_name").value.replace(/[^\p{L} '\u2019-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 30), voice: $("cp_voice").value,
     openings: $("cp_openings").checked, analysts: $("cp_analysts").checked, questions: $("cp_questions").checked };
   try { await persist(); } catch {}
 }
