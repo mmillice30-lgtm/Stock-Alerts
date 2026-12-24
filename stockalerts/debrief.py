@@ -20,7 +20,7 @@ LATEST_PATH = ROOT / "logs" / "debrief.json"       # shown in the web app
 SENT_PATH = ROOT / "logs" / "debriefs_sent.csv"    # stops a second debrief on the same day
 SETTLE = timedelta(minutes=5)                      # let closing prices settle
 LATEST_SEND = time(23, 0)                          # Eastern; keeps it on the same trading day
-PUSH_LIMIT = 3800                                  # ntfy turns longer messages into attachments
+PUSH_LIMIT = 3000                                  # Apple silently drops notifications over 4 KB in total
 INDEXES = [("SPY", "S&P 500"), ("QQQ", "Nasdaq 100"), ("DIA", "Dow")]
 
 # Scheduled US reports that tend to move the whole market: pattern in Yahoo's name -> plain name

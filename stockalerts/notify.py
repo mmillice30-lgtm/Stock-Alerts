@@ -1,4 +1,5 @@
 """Deliver alerts: phone push (ntfy, free), phone call (Bland AI), text (Twilio) and email (SMTP)."""
+import json
 import logging
 import smtplib
 import ssl
@@ -70,6 +71,18 @@ def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: s
         headers["Click"] = click
     r = requests.post(f"{server}/{topic}", data=body.encode("utf-8"), headers=headers, timeout=30)
     r.raise_for_status()
+
+
+def recent_pushes() -> list[tuple[int, str]]:
+    """(time, title) of the notifications ntfy accepted for NTFY_TOPIC. It keeps them for about 12 hours."""
+    topic = env("NTFY_TOPIC")
+    if not topic:
+        raise RuntimeError("Push not configured: set NTFY_TOPIC")
+    server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    r = requests.get(f"{server}/{topic}/json", params={"poll": "1", "since": "all"}, timeout=30)
+    r.raise_for_status()
+    messages = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    return [(m["time"], m.get("title", "")) for m in messages if m.get("event") == "message"]
 
 
 def normalize_phone(raw: str) -> str:

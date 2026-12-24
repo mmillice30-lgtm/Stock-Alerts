@@ -7,6 +7,7 @@
   python -m stockalerts.main debrief     send the end-of-day debrief if it is due and not sent yet
   python -m stockalerts.main debrief-wait     wait until the debrief is due (used by the workflow)
   python -m stockalerts.main debrief-preview  print the debrief for today without sending it
+  python -m stockalerts.main push-test   send one test notification (no call) and list what ntfy accepted lately
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
   python -m stockalerts.main voices      list Bland's public voices you can use in call_voices
   python -m stockalerts.main preview     print what a call would say about each stock now (calls nobody)
@@ -230,6 +231,14 @@ def test_alert(cfg: dict) -> None:
     print("Sent via:", sent or "nothing (check settings)")
 
 
+def push_test(cfg: dict) -> None:
+    """Send one test notification (no call), then list what ntfy has accepted lately."""
+    notify.send_push("Stock Alerts test", "If you can see this, phone notifications are working.",
+                     click=cfg["debrief"].get("app_url", ""))
+    for when, title in notify.recent_pushes():
+        print(f"accepted by ntfy {datetime.fromtimestamp(when, data.NY):%Y-%m-%d %H:%M} ET: {title}")
+
+
 def preview(cfg: dict) -> None:
     for ticker in cfg["watchlist"]:
         try:
@@ -249,7 +258,7 @@ def preview(cfg: dict) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
     p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "test-alert", "preview", "voices"])
+                                       "debrief-preview", "push-test", "test-alert", "preview", "voices"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
@@ -271,6 +280,8 @@ def main(argv=None) -> int:
         preview_debrief(cfg)
     elif args.command == "test-alert":
         test_alert(cfg)
+    elif args.command == "push-test":
+        push_test(cfg)
     elif args.command == "preview":
         preview(cfg)
     elif args.command == "voices":

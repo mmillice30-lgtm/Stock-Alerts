@@ -167,3 +167,14 @@ def test_reason_can_come_from_group_news(monkeypatch):
     look = debrief._reason_for(DAY, lambda t: bars())
     assert look("UPP", -3.0) == "Possible reason, from Wire: Chip stocks sink as orders slow"
     assert look("UPP", 3.0) is None
+
+
+def test_recent_pushes(monkeypatch):
+    class R:
+        text = '{"event":"open","time":1}\n{"event":"message","time":2,"title":"Daily debrief","message":"x"}\n'
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setenv("NTFY_TOPIC", "t")
+    monkeypatch.setattr(notify.requests, "get", lambda url, params, timeout: R())
+    assert notify.recent_pushes() == [(2, "Daily debrief")]
