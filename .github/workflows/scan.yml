@@ -14,6 +14,9 @@ on:
       command:
         description: "scan, outcomes, health, test-alert, preview or voices"
         default: "health"
+      call_at:
+        description: "For debrief-call and recap-call: time today, HH:MM Eastern (empty = now)"
+        default: ""
       voice:
         description: "Call voice to try with test-alert"
         type: choice
@@ -43,6 +46,7 @@ jobs:
       - name: Run
         env:
           COMMAND: ${{ inputs.command }}
+          CALL_AT: ${{ inputs.call_at }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}

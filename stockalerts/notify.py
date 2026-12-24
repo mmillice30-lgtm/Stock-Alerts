@@ -3,6 +3,7 @@ import json
 import logging
 import smtplib
 import ssl
+from datetime import datetime
 from email.message import EmailMessage
 
 import requests
@@ -98,8 +99,10 @@ def normalize_phone(raw: str) -> str:
     return "+" + digits
 
 
-def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert") -> None:
-    """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain."""
+def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert",
+               at: datetime | None = None) -> None:
+    """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain.
+    With `at` (a time with a zone), Bland holds the call and places it then."""
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
@@ -124,6 +127,8 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     }
     if voice.sound:
         payload["voice"] = voice.sound
+    if at:
+        payload["start_time"] = at.strftime("%Y-%m-%d %H:%M:%S %:z")
     if env("BLAND_FROM"):
         payload["from"] = env("BLAND_FROM")
     r = requests.post("https://api.bland.ai/v1/calls", json=payload,

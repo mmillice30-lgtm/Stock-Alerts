@@ -130,9 +130,11 @@ class Debrief:
             out = out[:out.rindex("\n")]
         return out
 
-    def spoken(self) -> str:
-        parts = [f"Here is your daily debrief for {self.day:%A}."]
-        for head, items in self.sections():
+    def spoken(self, recap: bool = False) -> str:
+        """What a call reads out. A recap skips what happened and covers only what's ahead."""
+        parts = [f"Here is a quick recap of what to watch {self.next_label}." if recap
+                 else f"Here is your daily debrief for {self.day:%A}."]
+        for head, items in self.sections()[1 if recap else 0:]:
             lines = [i.text.rstrip(".") for i in items if i.spoken][:4]
             if lines:
                 parts.append(f"{head}. " + ". ".join(lines) + ".")

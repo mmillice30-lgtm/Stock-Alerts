@@ -178,3 +178,26 @@ def test_recent_pushes(monkeypatch):
     monkeypatch.setenv("NTFY_TOPIC", "t")
     monkeypatch.setattr(notify.requests, "get", lambda url, params, timeout: R())
     assert notify.recent_pushes() == [(2, "Daily debrief")]
+
+
+def test_extra_call_is_held_until_the_chosen_time(cfg, monkeypatch):
+    sent = []
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"status": "success"}
+    monkeypatch.setenv("BLAND_API_KEY", "k")
+    monkeypatch.setenv("ALERT_PHONE_TO", "+15550001111")
+    monkeypatch.setenv("CALL_AT", "17:00")
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, headers, timeout: sent.append(json) or R())
+    monkeypatch.setattr(data, "now_ny", lambda: et(2026, 12, 22, 16, 30))
+    monkeypatch.setattr(debrief, "build_live", lambda c, day: make(c, day))
+    app.debrief_call(cfg, recap=True)
+    assert sent[0]["start_time"] == "2026-12-22 17:00:00 -05:00"
+    assert "recap" in sent[0]["first_sentence"] and "What happened today" not in sent[0]["first_sentence"]
+    monkeypatch.setenv("CALL_AT", "16:00")
+    with pytest.raises(SystemExit):
+        app.debrief_call(cfg)
+    assert len(sent) == 1

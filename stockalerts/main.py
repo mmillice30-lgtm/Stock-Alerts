@@ -7,6 +7,8 @@
   python -m stockalerts.main debrief     send the end-of-day debrief if it is due and not sent yet
   python -m stockalerts.main debrief-wait     wait until the debrief is due (used by the workflow)
   python -m stockalerts.main debrief-preview  print the debrief for today without sending it
+  python -m stockalerts.main debrief-call     phone today's debrief once, at CALL_AT (HH:MM Eastern) or now
+  python -m stockalerts.main recap-call       same, but only what to watch next
   python -m stockalerts.main push-test   send one test notification (no call) and list what ntfy accepted lately
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
   python -m stockalerts.main voices      list Bland's public voices you can use in call_voices
@@ -231,6 +233,19 @@ def test_alert(cfg: dict) -> None:
     print("Sent via:", sent or "nothing (check settings)")
 
 
+def debrief_call(cfg: dict, recap: bool = False) -> None:
+    """Phone today's debrief, or a short recap, at CALL_AT (HH:MM Eastern today) or right away.
+    Bland holds the call until then, so a late GitHub start doesn't make it late."""
+    now, at = data.now_ny(), None
+    if os.environ.get("CALL_AT"):
+        at = datetime.combine(now.date(), datetime.strptime(os.environ["CALL_AT"], "%H:%M").time(), data.NY)
+        if at <= now:
+            raise SystemExit(f"{at:%H:%M} Eastern has already passed; no call placed")
+    d = debrief.build_live(cfg, now.date())
+    notify.place_call(d.spoken(recap), d.text(), cfg, kind="debrief", at=at)
+    print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", d.spoken(recap))
+
+
 def push_test(cfg: dict) -> None:
     """Send one test notification (no call), then list what ntfy has accepted lately."""
     notify.send_push("Stock Alerts test", "If you can see this, phone notifications are working.",
@@ -258,7 +273,7 @@ def preview(cfg: dict) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
     p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "push-test", "test-alert", "preview", "voices"])
+                                       "debrief-preview", "push-test", "debrief-call", "recap-call", "test-alert", "preview", "voices"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
@@ -280,6 +295,8 @@ def main(argv=None) -> int:
         preview_debrief(cfg)
     elif args.command == "test-alert":
         test_alert(cfg)
+    elif args.command in ("debrief-call", "recap-call"):
+        debrief_call(cfg, recap=args.command == "recap-call")
     elif args.command == "push-test":
         push_test(cfg)
     elif args.command == "preview":

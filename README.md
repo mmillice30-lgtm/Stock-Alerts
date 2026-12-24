@@ -113,6 +113,7 @@ python -m stockalerts.main loop      # leave running during market hours
 | `health` | Check the data feed and alert settings |
 | `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
 | `debrief-preview` | Print the latest trading day's debrief without sending it |
+| `debrief-call`, `recap-call` | Phone today's debrief, or just what to watch next, once: at `CALL_AT` (HH:MM Eastern) or right away. Uses Bland credits |
 | `push-test` | Send one test notification (no call) and list what ntfy accepted in the last 12 hours |
 | `test-alert` | Send a sample alert to check delivery |
 | `voices` | List Bland's public voices and their IDs, for adding your own under `call_voices` |
