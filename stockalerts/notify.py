@@ -112,9 +112,15 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     if voice.sound:
         payload["voice"] = voice.sound
     if env("BLAND_FROM"):
-        payload["from"] = env("BLAND_FROM")
+        payload["from"] = normalize_phone(env("BLAND_FROM"))
     r = requests.post("https://api.bland.ai/v1/calls", json=payload,
                       headers={"authorization": key}, timeout=30)
+    if payload.get("from") and 400 <= r.status_code < 500:
+        # Bland refused the request, so no call went out: an alert from a random number beats no alert
+        log.warning("Bland refused the call from BLAND_FROM (%s); using one of its own numbers", r.status_code)
+        payload = {k: v for k, v in payload.items() if k != "from"}
+        r = requests.post("https://api.bland.ai/v1/calls", json=payload,
+                          headers={"authorization": key}, timeout=30)
     if r.status_code >= 400:
         raise RuntimeError(f"Bland returned {r.status_code}: {r.text[:500]}")
     if r.json().get("status") != "success":

@@ -34,6 +34,7 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
+          BLAND_FROM: ${{ secrets.BLAND_FROM }}
           ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}

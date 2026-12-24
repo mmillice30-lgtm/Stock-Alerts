@@ -474,3 +474,40 @@ def test_calls_say_the_company_name(cfg):
     assert "AMD (AMD)" not in voices.trade_opening(a, "", "casual")
     a.ticker = "ZZZZ"       # no known name
     assert "ZZZZ looks like" in voices.trade_opening(a, "", "casual")
+
+
+def test_calls_come_from_one_number(cfg, bland, monkeypatch):
+    monkeypatch.delenv("BLAND_FROM", raising=False)
+    notify.place_call("Hi", "Details", cfg)
+    assert "from" not in bland[-1]
+    monkeypatch.setenv("BLAND_FROM", "(555) 222-3333")
+    notify.place_call("Hi", "Details", cfg)
+    assert bland[-1]["from"] == "+15552223333"
+
+
+@pytest.mark.parametrize("status, attempts", [(400, 2), (500, 1)])
+def test_refused_number_falls_back_to_the_shared_pool(cfg, bland, monkeypatch, status, attempts):
+    sent = []
+
+    class R:
+        text = "error"
+
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"status": "success"}
+
+    def post(url, json, headers, timeout):
+        sent.append(json)
+        return R(status if "from" in json else 200)
+
+    monkeypatch.setattr(notify.requests, "post", post)
+    monkeypatch.setenv("BLAND_FROM", "+15552223333")
+    if status == 500:   # the call may have gone out, so never dial twice
+        with pytest.raises(RuntimeError):
+            notify.place_call("Hi", "Details", cfg)
+    else:
+        notify.place_call("Hi", "Details", cfg)
+        assert "from" not in sent[-1]
+    assert len(sent) == attempts
