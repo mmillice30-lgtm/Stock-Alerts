@@ -194,7 +194,20 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   </div>
   <div id="callrow" hidden>
     <h3 style="margin:6px 0 4px;font-size:15px">Alert calls</h3>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="x_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none"><span id="x_calltext">It's OK to call me with stock alerts.</span></label>
+    <label>What should we call you on the phone?<input id="cp_name" maxlength="40" autocomplete="given-name" placeholder="Your first name"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin-top:8px"><input id="x_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none"><span id="x_calltext">It's OK to call me with stock alerts.</span></label>
+    <details id="cp_more" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Call options</summary>
+      <div style="display:grid;gap:8px;margin-top:8px">
+        <label>Voice<select id="cp_voice">
+          <option value="casual">Casual: everyday words, short</option>
+          <option value="semi-casual">Relaxed: friendly, more detail on alerts</option>
+          <option value="professional">Professional: trading terms, full detail</option>
+        </select></label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_openings" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Cheer on big up days, sound the alarm on big down days</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_analysts" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Tell me when analysts upgrade, downgrade or change price targets</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="cp_questions" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none">Ask "Any questions?" at the end so I can talk back</label>
+      </div>
+    </details>
   </div>
   <div class="row" style="justify-content:flex-end"><button class="pri" type="button" id="xdone">Continue</button></div>
 </form></dialog>
@@ -264,6 +277,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
 let stocks = [], notifyTopic = "", phone = "", level = "", callOk = false, callOkAt = null;
+const CALL_DEFAULTS = { name: "", voice: "casual", openings: true, analysts: true, questions: true };
+let callPrefs = { ...CALL_DEFAULTS };
 const XKEY = "tradelog.level.v1", STYKEY = "tradelog.style.v1";
 let tstyle = "";
 const LEVELS = {
@@ -316,7 +331,7 @@ fetch("../logs/names.json", {cache: "no-store"}).then(r => r.ok ? r.json() : {})
 // Save the signed-in person's stocks and trades (cloud), or keep them on this device.
 async function persist(){
   if (CLOUD && session){
-    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, experience: level || null, style: tstyle || null, updated_at: new Date().toISOString() });
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, call_prefs: callPrefs, experience: level || null, style: tstyle || null, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
   } else {
     if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
@@ -324,9 +339,9 @@ async function persist(){
 }
 async function loadUserData(){
   if (CLOUD && session){
-    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,experience,style").eq("user_id", session.user.id).maybeSingle();
+    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,call_prefs,experience,style").eq("user_id", session.user.id).maybeSingle();
     if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
-    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; level = data?.experience || level; tstyle = data?.style || tstyle;
+    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; callPrefs = { ...CALL_DEFAULTS, ...(data?.call_prefs || {}) }; level = data?.experience || level; tstyle = data?.style || tstyle;
   } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
   render();
 }
@@ -608,6 +623,8 @@ function askLevel(then){
   afterLevel = then || null; drawLevel(); drawTheme(); drawStyle(); $("stylebox").style.display = CLOUD ? "grid" : "none";
   $("callrow").hidden = !(CLOUD && session && phone);
   $("x_callok").checked = callOk; $("x_calltext").textContent = `It's OK to call ${phone} with stock alerts.`;
+  $("cp_name").value = callPrefs.name || ""; $("cp_voice").value = callPrefs.voice || "casual";
+  for (const k of ["openings", "analysts", "questions"]) $("cp_" + k).checked = callPrefs[k] !== false;
   $("xdlg").showModal();
 }
 $("levelbtn").addEventListener("click", () => askLevel());
@@ -628,11 +645,18 @@ $("themeopts").addEventListener("click", e => {
   if (m === "system") delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = m;
   drawTheme();
 });
+async function saveCallPrefs(){
+  callPrefs = { name: $("cp_name").value.trim().slice(0, 40), voice: $("cp_voice").value,
+    openings: $("cp_openings").checked, analysts: $("cp_analysts").checked, questions: $("cp_questions").checked };
+  try { await persist(); } catch {}
+}
+["cp_voice", "cp_openings", "cp_analysts", "cp_questions", "cp_name"].forEach(id => $(id).addEventListener("change", saveCallPrefs));
 $("x_callok").addEventListener("change", async () => {
   callOk = $("x_callok").checked; callOkAt = callOk ? new Date().toISOString() : null;
   try { await persist(); } catch {}
 });
 $("xdone").addEventListener("click", async () => {
+  if (!$("callrow").hidden && $("cp_name").value.trim() !== (callPrefs.name || "")) await saveCallPrefs();
   if (!level || !tstyle){
     level = level || "intermediate"; tstyle = tstyle || "long";
     try { localStorage.setItem(XKEY, level); localStorage.setItem(STYKEY, tstyle); } catch {}

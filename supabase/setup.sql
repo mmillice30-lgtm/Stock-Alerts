@@ -16,6 +16,8 @@ alter table public.user_data add column if not exists experience text;
 -- Whether the person agreed at sign-up to get alert calls at that number, and when.
 alter table public.user_data add column if not exists call_ok boolean not null default false;
 alter table public.user_data add column if not exists call_ok_at timestamptz;
+-- Each person's call choices: name the call greets them with, voice, openings, analyst news, "Any questions?".
+alter table public.user_data add column if not exists call_prefs jsonb not null default '{}'::jsonb;
 -- Trading style asked at first login: 'day' (day trader) or 'long' (long-term investor).
 alter table public.user_data add column if not exists style text;
 -- Last day this user's end-of-day overview went out, so it goes once a day.
