@@ -205,12 +205,12 @@ def test_extra_call_is_held_until_the_chosen_time(cfg, monkeypatch):
 
 def test_call_opens_with_what_matters_most(cfg):
     said = make(cfg).spoken()       # UPP is up 5%, the biggest move
-    assert said.index("Important: UPP rose 5.0%") < said.index("S&P 500")
+    assert said.index("UPP rose 5.0%") < said.index("S&P 500")
     calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
     quiet = make(cfg, daily=calm).spoken()
     assert "Nothing urgent today" in quiet and "Important" not in quiet
     due = make(cfg, daily=calm, get_earnings=lambda t: [date(2026, 12, 23)] if t == "FLT" else [])
-    assert "Important: FLT is due to report earnings tomorrow" in due.spoken()
+    assert "FLT is due to report earnings tomorrow" in due.spoken()
     result = [{"Time (ET)": "2026-12-22 11:00", "Ticker": "FLT", "Entry": "101", "Outcome": "Stopped out", "Result %": "-1"}]
     assert "FLT alert hit its stop price" in make(cfg, daily=calm, records=result).spoken()
 
@@ -245,3 +245,13 @@ def test_replacement_is_not_placed_unless_the_old_call_was_cancelled(cfg, monkey
     answer[0] = {"data": {"message": "Stopped call successfully."}, "errors": None}
     app.debrief_call(cfg)
     assert len(placed) == 1
+
+
+def test_opening_celebrates_or_warns_and_uses_the_name(cfg, monkeypatch):
+    monkeypatch.setenv("CALL_NAME", "Sam")
+    calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
+    assert make(cfg).spoken().startswith("[say excitedly] Woohoo! Sam, good news! UPP rose 5.0%")
+    crash = {**calm, "DWN": bars(-0.06)}
+    assert make(cfg, daily=crash).spoken().startswith("[say loudly] Alert! Alert! Sam, heads up.")
+    assert make(cfg, daily=calm).spoken().startswith("Hey Sam. Nothing urgent today")
+    assert "[say" not in make(cfg).text()

@@ -58,14 +58,15 @@ def send_email(subject: str, body: str, to: str | None = None) -> None:
             s.send_message(msg)
 
 
-def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None) -> None:
+def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None,
+              tag: str = "chart_with_upwards_trend") -> None:
     """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name.
     Pass topic to send to someone else's ntfy name (app users' price notifications)."""
     topic = topic or env("NTFY_TOPIC")
     if not topic:
         raise RuntimeError("Push not configured: set NTFY_TOPIC")
     server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
-    headers = {"Title": title, "Priority": "high", "Tags": "chart_with_upwards_trend"}
+    headers = {"Title": title, "Priority": "high", "Tags": tag}
     if ticker and ticker != "TEST":
         headers["Click"] = f"https://finance.yahoo.com/quote/{ticker}"
     if click:
@@ -188,10 +189,12 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
     return sent
 
 
-def deliver_debrief(title: str, text: str, spoken: str, cfg: dict) -> list[str]:
+def deliver_debrief(title: str, text: str, spoken: str, cfg: dict, mood: str = "") -> list[str]:
     """Send the daily debrief on the channels picked in debrief.send_by."""
+    # ntfy shows the tag as an emoji: confetti on a good day, a siren on a bad one
+    tag = {"up": "tada", "down": "rotating_light"}.get(mood, "chart_with_upwards_trend")
     channels = {
-        "push": lambda: send_push(title, text, click=cfg["debrief"].get("app_url", "")),
+        "push": lambda: send_push(title, text, click=cfg["debrief"].get("app_url", ""), tag=tag),
         "call": lambda: place_call(spoken, text, cfg, kind="debrief"),
         "email": lambda: send_email(title, text),
     }
