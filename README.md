@@ -48,6 +48,11 @@ Add `BLAND_API_KEY` (from https://app.bland.ai, API keys) and `ALERT_PHONE_TO`
 (your number with country code, like `+15551234567`) as secrets. Calls use your
 Bland credits. Turn off with `call: false` in `config.yaml`.
 
+**Call from one number.** By default every call comes from a different number in Bland's shared
+pool, which phones may mark as spam. Add a number from your own Bland account as the `BLAND_FROM`
+secret and calls come from it. Save that number as a contact on your phone. If Bland refuses the
+number, the call still goes out from the shared pool.
+
 **Pick who calls you.** Set `call_voice` in `config.yaml`:
 
 | Voice | Best for | What you hear |
