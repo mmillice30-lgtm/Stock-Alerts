@@ -76,7 +76,8 @@ def offer(cfg: dict | None, now: datetime | None = None) -> str:
 UNITS = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
     "seventeen eighteen nineteen".split())}
-TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+ONES = list(UNITS)
+TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 MACHINE = re.compile(r"leave (?:me )?(?:a|your) (?:message|name)|at the (?:tone|beep)|after the (?:tone|beep)|voice ?mail"
                      r"|record your (?:message|name)|reason for calling", re.I)
 PROMISED = re.compile(r"\b(?:i'll|i will|we'll|we will) (?:call|ring|try) you\b|\bcalling you back\b", re.I)
@@ -124,6 +125,57 @@ def parse_time(text: str, now: datetime) -> datetime | None:
     if "tomorrow" in t:
         return options[0] + timedelta(days=1)       # no AM or PM: a morning call is the safer guess
     return min(o if o > now else o + timedelta(days=1) for o in options)
+
+
+def _words(n: int) -> str:
+    """396 -> 'three hundred ninety six'."""
+    if n >= 1000:
+        return f"{_words(n // 1000)} thousand {_words(n % 1000) if n % 1000 else ''}".strip()
+    if n >= 100:
+        return f"{_words(n // 100)} hundred {_words(n % 100) if n % 100 else ''}".strip()
+    if n < 20:
+        return ONES[n]
+    return f"{ {v: k for k, v in TENS.items()}[n // 10 * 10]} {ONES[n % 10] if n % 10 else ''}".strip()
+
+
+def _pair(n: int) -> list[str]:
+    """Two digits as people read them inside a longer number: 5 -> 'oh five', 96 -> 'ninety six'."""
+    if n >= 10:
+        return [_words(n)]
+    return ["hundred"] if n == 0 else [f"{zero} {ONES[n]}" for zero in ("oh", "o", "zero")]
+
+
+def _spoken_prices(price: str) -> tuple[list[str], list[str]]:
+    """Ways to say the dollars, and ways to say the cents after them, of a price like '396.42'."""
+    dollars, _, cents = price.partition(".")
+    d, c = int(dollars), int(cents or 0)
+    whole = [_words(d), " ".join(ONES[int(x)] for x in dollars)]
+    if d >= 100:        # three ninety six, twelve thirty four, twelve hundred thirty four
+        whole += [f"{_words(d // 100)} {end}" for end in _pair(d % 100)]
+        if d >= 1000 and d % 100:
+            whole.append(f"{_words(d // 100)} hundred {_words(d % 100)}")
+    if d < 1000 and 100 <= d < 200:
+        whole.append("a" + _words(d).removeprefix("one"))
+    if not c:
+        return whole, ["", " point zero zero", " point zero", " point oh oh"]
+    digits = " ".join(ONES[int(x)] for x in f"{c:02d}")
+    part = [f" point {digits}", f" point {_words(c)}", f" {_words(c)} cents"] + [f"{sep} {p}" for p in _pair(c) for sep in ("", " point")]
+    if c % 10 == 0:
+        part.append(f" point {ONES[c // 10]}")
+    return whole, part
+
+
+def says_price(said: str, price: str) -> bool:
+    """Was this price said? Bland writes the scripted opening as we sent it ("103.00", or "$103" from the
+    casual voice), but anything the voice says on its own comes out in words ("one hundred three dollars")."""
+    figure = re.escape(price.removesuffix(".00"))
+    if re.search(rf"(?<![\d.]){figure}(?:\.00)?(?!\.?\d)", said.replace(",", "")):
+        return True
+    text = " ".join(w for w in re.findall(r"[a-z]+", said.lower()) if w != "and")
+    whole, cents = _spoken_prices(price)
+    number = "|".join([*UNITS, *TENS, "hundred", "thousand", "point", "oh"])
+    return any(re.search(rf"(?<!\S){w}(?: dollars?)?{c}(?!(?: dollars?)? (?:{number})\b)(?!\S)", text)
+               for w in whole for c in cents)
 
 
 @dataclass
@@ -183,9 +235,7 @@ def judge(call: dict, cfg: dict | None = None) -> Verdict:
     if when := _asked(lines, ended_at(call, _tz(cfg))):
         return Verdict("asked", when)
     said = " ".join(t for who, t in lines if who == "assistant")
-    # the casual voice says a round price as "$103", not "103.00"
-    price = re.escape(call["metadata"]["heard"].removesuffix(".00"))
-    heard = re.search(rf"(?<![\d.]){price}(?:\.00)?(?!\.?\d)", said.replace(",", ""))
+    heard = says_price(said, call["metadata"]["heard"])
     return Verdict("heard" if heard else "cut off")
 
 
@@ -295,7 +345,9 @@ class Follower:
         if not call.get("completed") and call.get("status") not in ENDED:
             return now - _time(call["created_at"]) < GIVE_UP
         if cid not in self.verdicts:
-            if now - ended_at(call, self.tz) < timedelta(seconds=30):
+            # right after a call, Bland says "completed" while it is still filling in the rest
+            settle = 30 if call.get("completed") or call.get("status") != "completed" else 180
+            if now - ended_at(call, self.tz) < timedelta(seconds=settle):
                 return True     # Bland is still working out who answered
             call = {**notify.get_call(cid), "metadata": meta}
             self.verdicts[cid] = judge(call, self.cfg)
