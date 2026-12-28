@@ -420,6 +420,8 @@ def test_calls_are_clear_and_unhurried(cfg, bland):
     assert call["voicemail"]["message"] == call["first_sentence"]
     assert "unhurried" in call["task"]
     assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
+    notify.place_call("Report.", "body", cfg, kind="debrief")
+    assert bland[1]["interruptibility"] == 0       # nor should a TV in the background cut the daily report off
     assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."
 
 

@@ -173,7 +173,9 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         "first_sentence": voices.paced(spoken),
         "background_track": "none",     # left out, Bland plays quiet phone static behind the voice
         "max_duration": voice.max_minutes,
-        "interruptibility": 1,          # 0-4; at Bland's default of 2 a "hello?" stops the alert mid-sentence
+        # 0-4. At Bland's default of 2 a "hello?" stops an alert mid-sentence; at 1 a person can still cut in to
+        # say they're busy. The daily report uses 0: it finishes over background talk, then listens.
+        "interruptibility": 0 if kind == "debrief" else 1,
         "voicemail": {"action": "leave_message", "message": voices.paced(spoken)},
     }
     if voice.sound:
