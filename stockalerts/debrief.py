@@ -7,11 +7,11 @@ import csv
 import json
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import alertlog, callprefs, data, movereason, names, notify, pricealerts
+from . import alertlog, callprefs, data, movereason, names, notify, pricealerts, voices, wording
 from . import technicals as ta
 from .callprefs import CallPrefs
 from .config import ROOT
@@ -102,6 +102,12 @@ class Item:
     personal: bool = False      # about Millice's own price alerts: sent to the phone, not shown in the public app
     spoken: bool = True         # worth saying out loud on a call
     mood: str = ""              # "up" (celebrate), "down" (alarm) or "" for the opening of a call
+    plain: str = ""             # said instead by the easy-to-follow voices: dollar prices only
+    full: str = ""              # said instead by the in-depth voices: points and percentages
+
+    def said(self, how: str) -> "Item":
+        """This item worded for a call (wording.PLAIN or FULL), or as written when `how` is empty."""
+        return replace(self, text={wording.PLAIN: self.plain, wording.FULL: self.full}.get(how) or self.text)
 
 
 def _name(ticker: str) -> str:
@@ -154,31 +160,31 @@ class Debrief:
         return [("What happened today", self.today), ("What analysts said", self.analysts if analysts else []),
                 ("Look out for", self.watch), (f"Prepare for {self.next_label}", self.prepare)]
 
-    def text(self, analysts: bool = True) -> str:
-        parts = [self.lead.text] if self.lead else []
-        parts += [head.upper() + "\n" + "\n".join(f"- {i.text}" for i in items)
+    def text(self, analysts: bool = True, how: str = "") -> str:
+        parts = [self.lead.said(how).text] if self.lead else []
+        parts += [head.upper() + "\n" + "\n".join(f"- {i.said(how).text}" for i in items)
                  for head, items in self.sections(analysts) if items]
         out = "\n\n".join(parts)
         while len(out.encode()) > PUSH_LIMIT:
             out = out[:out.rindex("\n")]
         return out
 
-    def details(self, analysts: bool = True) -> str:
+    def details(self, analysts: bool = True, how: str = "") -> str:
         """Everything a call can answer questions from: the report plus a line on each watchlist stock."""
-        facts = stock_facts(self.stocks, self.rated, analysts)
-        return "\n\n".join([self.text(analysts)] + (["EACH STOCK\n" + "\n".join(facts)] if facts else []))
+        facts = stock_facts(self.stocks, self.rated, analysts, how)
+        return "\n\n".join([self.text(analysts, how)] + (["EACH STOCK\n" + "\n".join(facts)] if facts else []))
 
-    def spoken(self, recap: bool = False, prefs: CallPrefs | None = None) -> str:
+    def spoken(self, recap: bool = False, prefs: CallPrefs | None = None, how: str = "") -> str:
         """What a call reads out: the most important thing first, then a short summary.
-        A recap skips what happened and covers only what's ahead."""
+        A recap skips what happened and covers only what's ahead. `how` is the voice's wording."""
         prefs = prefs or callprefs.owner()
         parts = [f"Your quick recap for {self.next_label}." if recap else f"Your market report for {self.day:%A}."]
         if self.lead:
-            parts.insert(0, opening(self.lead, prefs))
+            parts.insert(0, opening(self.lead.said(how), prefs))
         for head, items in self.sections(prefs.analysts)[1 if recap else 0:]:
             lines = [i for i in items if (i.spoken or recap)
                      and not (items is not self.analysts and self.lead and i.ticker and i.ticker == self.lead.ticker)]
-            lines = [_say_names(i).rstrip(".") for i in lines[:3 if items is self.today else 2]]
+            lines = [_say_names(i.said(how)).rstrip(".") for i in lines[:3 if items is self.today else 2]]
             if lines:
                 parts.append(f"{head}. " + ". ".join(lines) + ".")
         out = " ".join(parts + ["This is information only, not financial advice."])
@@ -198,6 +204,7 @@ class Day:
     """One stock's trading day, from daily bars."""
     ticker: str
     close: float
+    prev: float                 # the close before
     change: float               # percent
     high: float
     low: float
@@ -233,7 +240,7 @@ def read_day(ticker: str, bars, day: date) -> Day | None:
         flags.append(f"looks stretched after its run-up (RSI {rsi:.0f}), so a pullback is more likely")
     elif rsi <= 30:
         flags.append(f"looks oversold (RSI {rsi:.0f}), so a bounce is more likely")
-    return Day(ticker, close, (close / prev - 1) * 100, high, low, vol_x, rsi, flags)
+    return Day(ticker, close, prev, (close / prev - 1) * 100, high, low, vol_x, rsi, flags)
 
 
 def moved(pct: float) -> str:
@@ -271,8 +278,10 @@ def alert_results(records: list[dict], day: date) -> list[Item]:
             result = f" ({float(r['Result %']):+.2f}%)"
         except (TypeError, ValueError):
             result = ""
-        items.append(Item(f"{r['Ticker']} alert at {float(r['Entry']):.2f}: "
-                          f"{(r['Outcome'] or 'Open').lower()}{result}", r["Ticker"], spoken=len(rows) <= 3))
+        outcome = (r["Outcome"] or "Open").lower()
+        items.append(Item(f"{r['Ticker']} alert at {float(r['Entry']):.2f}: {outcome}{result}", r["Ticker"],
+                          spoken=len(rows) <= 3,
+                          plain=f"{r['Ticker']} alert at {wording.dollars(float(r['Entry']))}: {outcome}"))
     return items
 
 
@@ -299,12 +308,19 @@ def analyst_views(ticker: str, changes) -> Item | None:
     return Item(lines[0] + (f", and {more} other analyst{'s' * (more > 1)} also changed their view" if more else ""), ticker)
 
 
-def stock_facts(stocks: list[Day], rated: dict, analysts: bool = True) -> list[str]:
+def near_words(name: str, now: float, price: float) -> dict:
+    """How calls say that a stock is close to one of the person's price alerts."""
+    return {"plain": f"{name} is at {wording.dollars(now)}, close to your {wording.dollars(price)} price alert.",
+            "full": f"{name} is at {now:.2f}, {wording.change(now, price)}, from your {price:g} price alert."}
+
+
+def stock_facts(stocks: list[Day], rated: dict, analysts: bool = True, how: str = "") -> list[str]:
     """One line per stock for questions on a call: today's prices, our ratings and the analysts' views."""
     out = []
     for x in stocks:
-        line = (f"{_name(x.ticker)} ({x.ticker}): {moved(x.change)} to {x.close:.2f}, "
-                f"day's range {x.low:.2f} to {x.high:.2f}")
+        move = wording.moved(x.prev, x.close, how) if how else f"{moved(x.change)} to {x.close:.2f}"
+        low, high = (wording.dollars(p) if how == wording.PLAIN else f"{p:.2f}" for p in (x.low, x.high))
+        line = f"{_name(x.ticker)} ({x.ticker}): {move}, day's range {low} to {high}"
         if x.rsi == x.rsi:      # not NaN
             line += f", RSI {x.rsi:.0f}"
         r = (rated.get("stocks") or {}).get(x.ticker.replace(".", "-"))
@@ -327,26 +343,32 @@ def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records
     """The one thing that matters most right now and why. Says so plainly when nothing is urgent."""
     found: list[tuple[float, Item]] = []
 
-    def add(score, text, ticker="", personal=False, mood=""):
-        found.append((score, Item(f"Important: {text}", ticker, personal=personal, mood=mood)))
+    def add(score, text, ticker="", personal=False, mood="", plain="", full=""):
+        found.append((score, Item(f"Important: {text}", ticker, personal=personal, mood=mood,
+                                  plain=plain and f"Important: {plain}", full=full and f"Important: {full}")))
 
     spy = next((x for name, x in market if name == "S&P 500"), None)
     if spy and abs(spy.change) >= 1.5:
         add(60 + abs(spy.change), f"the whole market {moved(spy.change)} today, so most stocks were pulled the same way.",
-            mood=direction(spy.change))
+            mood=direction(spy.change),
+            plain=f"the whole market {wording.loosely(spy.change)} today, so most stocks were pulled the same way.")
     if vix_level and vix_level >= 25:
         add(55, f"the VIX fear gauge is high, at {vix_level:.0f}. Expect bigger swings in every stock.")
     big = max(stocks, key=lambda x: abs(x.change))
     if abs(big.change) >= 4:
-        add(50 + abs(big.change), f"{_name(big.ticker)} {moved(big.change)} today, to {big.close:.2f}. "
-                                  "If you own it, check that one first.", big.ticker, mood=direction(big.change))
+        name, check = _name(big.ticker), "If you own it, check that one first."
+        add(50 + abs(big.change), f"{name} {moved(big.change)} today, to {big.close:.2f}. {check}", big.ticker,
+            mood=direction(big.change), **{how: f"{name} {wording.moved(big.prev, big.close, how)} today. {check}"
+                                           for how in (wording.PLAIN, wording.FULL)})
     for when, t in soon:
         if d.day < when <= d.next_day:
             add(48, f"{_name(t)} is due to report earnings {d.next_label}. "
                     "The price can jump or drop sharply on the news.", t)
     for ticker, away, price in near:
         if away <= 0.01:
-            add(47, f"{_name(ticker)} is only {away:.1%} from your {price:g} price alert.", ticker, True)
+            now = next(x.close for x in stocks if x.ticker == ticker)
+            add(47, f"{_name(ticker)} is only {away:.1%} from your {price:g} price alert.", ticker, True,
+                **near_words(_name(ticker), now, price))
     for r in records:
         if str(r["Time (ET)"]).startswith(d.day.isoformat()) and r.get("Outcome") in ("Target hit", "Stopped out"):
             what = "hit its target" if r["Outcome"] == "Target hit" else "hit its stop price"
@@ -354,7 +376,8 @@ def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records
                 r["Ticker"], mood="up" if r["Outcome"] == "Target hit" else "down")
     average = sum(x.change for x in stocks) / len(stocks)
     if abs(average) >= 1:
-        add(42, f"your list {moved(average)} on average today.", mood=direction(average))
+        add(42, f"your list {moved(average)} on average today.", mood=direction(average),
+            plain=f"your list went {direction(average)} overall today.")
     for item in d.prepare:
         if re.search(r"Federal Reserve|CPI|jobs report|PCE", item.text):
             add(40, f"{d.next_label}, {item.text[0].lower() if not item.text.startswith('PCE') else 'P'}{item.text[1:]}.")
@@ -365,8 +388,10 @@ def pick_lead(d: Debrief, market, stocks: list[Day], flagged: list[Day], records
     x = flagged[0] if flagged else big
     when = d.next_label if d.next_label == "tomorrow" else f"on {d.next_label}"
     why = f"and it {x.flags[0]}" if x.flags else "the biggest move on your list"
-    return Item(f"Watch {_name(x.ticker)} {when}. It {moved(x.change)} today to {x.close:.2f}, {why}. "
-                "Nothing else looks urgent.", x.ticker)
+    watch, rest = f"Watch {_name(x.ticker)} {when}.", f"{why}. Nothing else looks urgent."
+    return Item(f"{watch} It {moved(x.change)} today to {x.close:.2f}, {rest}", x.ticker,
+                **{how: f"{watch} It {wording.moved(x.prev, x.close, how)} today, {rest}"
+                   for how in (wording.PLAIN, wording.FULL)})
 
 
 def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records, rules, reason_for=None,
@@ -392,16 +417,21 @@ def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records,
     stocks = [x for t in cfg["watchlist"] if (x := read(t))]
     if not market or len(stocks) < len(cfg["watchlist"]) / 2:
         raise RuntimeError("not enough of today's prices are available yet")
-    d.today.append(Item("Market: " + ", ".join(f"{name} {moved(x.change)}" for name, x in market)))
+    d.today.append(Item("Market: " + ", ".join(f"{name} {moved(x.change)}" for name, x in market),
+                        plain="Market: " + ", ".join(f"{name} {wording.loosely(x.change)}" for name, x in market)))
     ranked = sorted(stocks, key=lambda x: x.change, reverse=True)
     gainers = [x for x in ranked if x.change >= 0.5][:3]
     losers = [x for x in reversed(ranked) if x.change <= -0.5][:3]
     for x in gainers + losers:
         why = safe(f"{x.ticker} news", lambda: reason_for(x.ticker, x.change), None) if reason_for and abs(x.change) >= 2 else None
         d.today.append(Item(f"{x.ticker} {moved(x.change)} to {x.close:.2f}" + (f". {why}" if why else ""),
-                            x.ticker, spoken=x in (gainers[:1] + losers[:1])))
+                            x.ticker, spoken=x in (gainers[:1] + losers[:1]),
+                            plain=f"{x.ticker} {wording.moved(x.prev, x.close, wording.PLAIN)}"
+                                  + (f". {wording.plain_news(why)}" if why else ""),
+                            full=f"{x.ticker} {wording.moved(x.prev, x.close, wording.FULL)}" + (f". {why}" if why else "")))
     if not gainers and not losers:
-        d.today.append(Item("A quiet day: nothing on the watchlist moved more than half a percent"))
+        d.today.append(Item("A quiet day: nothing on the watchlist moved more than half a percent",
+                            plain="A quiet day: nothing on the watchlist moved much"))
     d.today += alert_results(records, day)
 
     # What analysts said since the last trading day, biggest movers first
@@ -454,11 +484,14 @@ def build(cfg: dict, day: date, *, get_daily, get_earnings, get_events, records,
         if p and not pricealerts.crossed(rule, p) and abs(rule.price / p - 1) <= 0.03:
             near.append((rule.ticker, abs(rule.price / p - 1), rule.price))
             d.prepare.append(Item(f"{rule.ticker} is {abs(rule.price / p - 1):.1%} from your "
-                                  f"{rule.price:g} price alert", rule.ticker, personal=True))
+                                  f"{rule.price:g} price alert", rule.ticker, personal=True,
+                                  **near_words(rule.ticker, p, rule.price)))
     spy = next((x for name, x in market if name == "S&P 500"), None)
     if spy:
         d.prepare.append(Item(f"Market levels: SPY above {spy.high:.2f} (today's high) is a sign of strength, "
-                              f"below {spy.low:.2f} (today's low) a sign of weakness", "SPY", spoken=False))
+                              f"below {spy.low:.2f} (today's low) a sign of weakness", "SPY", spoken=False,
+                              plain=f"Market levels: SPY above {wording.dollars(spy.high)} (today's high) is a sign of "
+                                    f"strength, below {wording.dollars(spy.low)} (today's low) a sign of weakness"))
     d.stocks, d.rated = stocks, rated or {}
     d.lead = pick_lead(d, market, stocks, flagged, records, soon, near, vix_level)
     return d
@@ -531,8 +564,9 @@ def send(cfg: dict, now: datetime) -> list[str]:
     d = build_live(cfg, now.date())
     LATEST_PATH.parent.mkdir(parents=True, exist_ok=True)
     LATEST_PATH.write_text(json.dumps(d.public_json(), indent=1) + "\n")
-    sent = notify.deliver_debrief(d.title, d.text(), d.spoken(), cfg, mood=d.lead.mood if d.lead else "",
-                                  details=d.details())
+    how = voices.current(cfg, "debrief", callprefs.owner().voice).wording
+    sent = notify.deliver_debrief(d.title, d.text(), d.spoken(how=how), cfg, mood=d.lead.mood if d.lead else "",
+                                  details=d.details(how=how))
     if not sent:
         raise RuntimeError("the debrief could not be delivered on any channel")
     new = not SENT_PATH.exists()

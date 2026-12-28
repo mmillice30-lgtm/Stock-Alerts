@@ -2,26 +2,39 @@
 
 Voices are listed under call_voices in config.yaml, and alerts.call_voice picks one. A style is
 "casual" (everyday words, short), "professional" (trading terms, full detail) or "semi-casual"
-(relaxed but in depth on stock alerts, and casual on the daily debrief).
+(relaxed but in depth on stock alerts, and casual on the daily debrief). Casual calls give plain dollar
+prices; the in-depth ones add points and percentages (see wording.py).
 """
 import logging
 import re
 from dataclasses import dataclass
 
-from . import movereason, names
+from . import movereason, names, wording
 from .config import env
 from .pullback import is_pullback
+from .wording import dollars
 
 log = logging.getLogger(__name__)
 
 BUILT_IN = {"matthew": "Matthew", "river": "River", "karen": "Karen"}   # Bland's named voices
 VOICE_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
 
+DOLLARS_ONLY = (
+    "Never say points, percent or percentages, even when the details have them. For a price move, say the two "
+    "dollar prices, like: it fell from $130 to $120. For anything else, use words, like: sales are growing fast. "
+    "If they ask for the percentage themselves, you can give it. "
+)
+POINTS_AND_PERCENT = (
+    "When you say how far a price moved, give both the points and the percentage where the details have them. "
+    "A point is one dollar of share price. "
+)
+
 STYLES = {
     "casual": (
         "You are a friendly, relaxed caller talking to a casual day trader, like a friend who knows stocks. "
         "Use everyday words and short sentences. Give the short version first and only go deeper if asked. "
         "Avoid trading jargon; if you must use a term, say what it means in a few words. "
+        + DOLLARS_ONLY +
         "Keep your own part under two minutes, but stay for their questions. "
     ),
     "semi-casual": (
@@ -29,6 +42,7 @@ STYLES = {
         "Talk like a knowledgeable friend, but go in depth: the setup, the chart readings, the risk and "
         "reward, the company's numbers, and what would show the idea is wrong, using only figures in the "
         "details. Trading terms are fine; explain each in a few words the first time. "
+        + POINTS_AND_PERCENT +
         "Keep the call under four minutes. "
     ),
     "professional": (
@@ -36,6 +50,7 @@ STYLES = {
         "Use standard trading terminology without defining it. When asked, explain in depth: the setup, "
         "VWAP, EMA, MACD, RSI and relative volume readings, the risk and reward, the fundamentals, and "
         "what would invalidate the trade, using only figures in the details. "
+        + POINTS_AND_PERCENT +
         "Keep the call under four minutes. "
     ),
 }
@@ -57,6 +72,10 @@ class Voice:
     @property
     def max_minutes(self) -> int:
         return MAX_MINUTES[self.style]
+
+    @property
+    def wording(self) -> str:
+        return wording.PLAIN if self.style == "casual" else wording.FULL
 
 
 def _sound(value) -> str | None:
@@ -134,10 +153,10 @@ def _casual(a) -> list[str]:
     else:
         idea, stop = "looks like it could fall, so it's a possible short", "climbs to"
     return [
-        f"Hey, quick stock alert. {_who(a)} {idea} around {a.entry:.2f}.",
-        f"If it {stop} {a.stop:.2f}, that's the point to get out. The goal is {a.target:.2f}.",
+        f"Hey, quick stock alert. {_who(a)} {idea} around {dollars(a.entry)}.",
+        f"If it {stop} {dollars(a.stop)}, that's when to get out. The goal is {dollars(a.target)}.",
         _rating(a) or f"The app scores this one {a.confidence:.0f} out of 100.",
-        movereason.spoken_signals(a.reason),
+        movereason.plain_signals(a.reason),
     ]
 
 
@@ -154,13 +173,13 @@ def _readings(a) -> tuple[str, str]:
 def _semi_casual(a) -> list[str]:
     risk = abs(a.entry - a.stop)
     idea, stop = ("possible buy", "drops to") if a.direction == "long" else ("possible short", "climbs to")
-    reward = f" for a goal of about {abs(a.target - a.entry) / risk:.1f} times that" if risk else ""
+    reward = f", for a goal of about {abs(a.target - a.entry) / risk:.1f} times that" if risk else ""
     tech, fund = _readings(a)
     tech = tech.replace("VWAP", "VWAP, the day's average price", 1)
     return [
         f"Hey, stock alert on {_who(a)}, and here's the full picture. It's a {idea}, on this setup: {a.setup}.",
         f"Entry is around {a.entry:.2f}. If it {stop} {a.stop:.2f}, that's the point to get out. The goal is {a.target:.2f}.",
-        f"You'd be risking {risk:.2f} a share ({risk / a.entry:.1%}){reward}.",
+        f"You'd be risking {risk:.2f} points a share, or {risk / a.entry:.1%}{reward}.",
         _rating(a) or f"The app scores it {a.confidence:.0f} out of 100: {a.technical_score:.0f} for the chart "
         f"and {a.fundamental_score:.0f} for the company.",
         f"On the chart: {tech}.",
@@ -175,7 +194,7 @@ def _professional(a) -> list[str]:
     return [
         f"Trade alert. {a.direction.capitalize()} {_who(a)}, {a.setup}.",
         f"Entry {a.entry:.2f}, stop {a.stop:.2f}, target {a.target:.2f}.",
-        f"Risk is {risk:.2f} per share, {risk / a.entry:.1%}{ratio}.",
+        f"Risk is {risk:.2f} points per share, {risk / a.entry:.1%}{ratio}.",
         _rating(a) or f"Confidence {a.confidence:.0f}: technical {a.technical_score:.0f}, fundamental {a.fundamental_score:.0f}.",
         f"Technicals: {tech}.",
         f"Fundamentals: {fund}" if fund else "",

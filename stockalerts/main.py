@@ -23,7 +23,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, callbacks, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle
+from . import alertlog, callbacks, callprefs, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle, voices, wording
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -213,7 +213,9 @@ def preview_debrief(cfg: dict) -> None:
         return bars[bars.index.date <= done[-1]]
 
     d = debrief.build_live(cfg, done[-1], get_daily=bars_to)
-    print(f"{d.title}\n\n{d.text()}\n\nSPOKEN VERSION\n{d.spoken()}")
+    print(f"{d.title}\n\n{d.text()}\n\nSPOKEN VERSION")
+    for how in (wording.PLAIN, wording.FULL):
+        print(f"\n{how}: {d.spoken(how=how)}")
     print("\nFOR QUESTIONS ON THE CALL\n" + "\n".join(debrief.stock_facts(d.stocks, d.rated)))
 
 
@@ -265,8 +267,10 @@ def debrief_call(cfg: dict, recap: bool = False) -> None:
     if old:
         notify.cancel_call(old)     # stops here if it fails, so the person never gets both calls
         print("Cancelled the earlier call")
-    notify.place_call(d.spoken(recap), d.details(), cfg, kind="debrief", at=at)
-    print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", d.spoken(recap))
+    how = voices.current(cfg, "debrief", callprefs.owner().voice).wording
+    spoken = d.spoken(recap, how=how)
+    notify.place_call(spoken, d.details(how=how), cfg, kind="debrief", at=at)
+    print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", spoken)
 
 
 def push_test(cfg: dict) -> None:
@@ -284,7 +288,8 @@ def preview(cfg: dict) -> None:
         except Exception as e:
             print(f"{ticker}: no price ({e})")
             continue
-        print(f"{ticker}: {movereason.explain(ticker, price).spoken}")
+        move = movereason.explain(ticker, price)
+        print(f"{ticker}: {move.plain}\n    in depth: {move.spoken}")
         try:
             for item in data.news(ticker):
                 c = item.get("content") or {}

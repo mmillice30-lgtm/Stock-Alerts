@@ -181,7 +181,9 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         "first_sentence": voices.paced(f"{spoken} Any questions?" if prefs.questions else spoken),
         "background_track": "none",     # left out, Bland plays quiet phone static behind the voice
         "max_duration": voice.max_minutes,
-        "interruptibility": 1,          # 0-4; at Bland's default of 2 a "hello?" stops the alert mid-sentence
+        # 0-4. At Bland's default of 2 a "hello?" stops an alert mid-sentence; at 1 a person can still cut in to
+        # say they're busy. The daily report uses 0: it finishes over background talk, then listens.
+        "interruptibility": 0 if kind == "debrief" else 1,
         "voicemail": {"action": "leave_message", "message": voices.paced(spoken)},    # no question: nobody is there to answer
     }
     if voice.sound:
@@ -242,7 +244,8 @@ def cancel_call(call_id: str) -> None:
 
 def send_call(alert, body: str, cfg: dict | None = None, move: movereason.MoveReason | None = None) -> None:
     move = move or movereason.MoveReason()
-    spoken = voices.trade_opening(alert, move.spoken, voices.current(cfg).style)
+    voice = voices.current(cfg)
+    spoken = voices.trade_opening(alert, move.said(voice.wording), voice.style)
     details = "\n\n".join(p for p in (body, move.details) if p)
     place_call(spoken, details, cfg, meta=callbacks.first_call(callbacks.trade_meta(alert, details), cfg))
 
@@ -261,7 +264,7 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
             move = movereason.explain(ticker, price) if price is not None else movereason.MoveReason()
             details = "\n\n".join(p for p in (text, move.details) if p)
             meta = callbacks.first_call(callbacks.price_meta(ticker, price, details), cfg) if price is not None else None
-            place_call(" ".join(p for p in (text, move.spoken) if p), details, cfg, meta=meta)
+            place_call(" ".join(p for p in (text, move.said(voices.current(cfg).wording)) if p), details, cfg, meta=meta)
             sent.append("call")
         except Exception as e:
             log.error("call failed for %s: %s", ticker, e)
