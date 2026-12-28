@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import data, names, notify, outcomes
+from . import data, names, notify, outcomes, voices, wording
 from .pullback import is_pullback
 
 log = logging.getLogger(__name__)
@@ -183,7 +183,10 @@ def judge(call: dict, cfg: dict | None = None) -> Verdict:
     if when := _asked(lines, ended_at(call, _tz(cfg))):
         return Verdict("asked", when)
     said = " ".join(t for who, t in lines if who == "assistant")
-    return Verdict("heard" if call["metadata"]["heard"] in said else "cut off")
+    # the casual voice says a round price as "$103", not "103.00"
+    price = re.escape(call["metadata"]["heard"].removesuffix(".00"))
+    heard = re.search(rf"(?<![\d.]){price}(?:\.00)?(?!\.?\d)", said.replace(",", ""))
+    return Verdict("heard" if heard else "cut off")
 
 
 # ---------- where the alert stands now ----------
@@ -191,47 +194,65 @@ def judge(call: dict, cfg: dict | None = None) -> Verdict:
 @dataclass
 class Update:
     alive: bool
-    text: str
+    text: str       # for a notification
+    spoken: str     # for a call, worded to fit the voice
 
 
 def update(meta: dict, bars, now: datetime, cfg: dict | None = None) -> Update:
     """Fresh prices for an alert, in words. `bars` are minute bars, or None when prices can't be had."""
+    alive, text = _standing(meta, bars, now, cfg)
+    return Update(alive, text, _standing(meta, bars, now, cfg, voices.current(cfg).wording)[1])
+
+
+def _standing(meta: dict, bars, now: datetime, cfg: dict | None, how: str = "") -> tuple[bool, str]:
+    """Whether the alert still stands, and the words for it. `how` is a wording for calls, or "" for a notification."""
+    def cost(price: float) -> str:
+        return wording.dollars(price) if how == wording.PLAIN else f"{price:.2f}"
+
     tz = _tz(cfg)
     who = names.label(meta["ticker"])
     entry = meta["entry"]
     trade = meta["kind"] == "trade"
-    plan = f" The alert was at {entry:.2f}, with a stop at {meta['stop']:.2f} and a goal of {meta['target']:.2f}." if trade \
-        else f" It was at {entry:.2f} when the alert went out."
+    plan = f" The alert was at {cost(entry)}, with a stop at {cost(meta['stop'])} and a goal of {cost(meta['target'])}." if trade \
+        else f" It was at {cost(entry)} when the alert went out."
     if meta["ticker"] == "TEST":
-        return Update(True, "This is only a test, with made-up numbers." + plan)
+        return True, "This is only a test, with made-up numbers." + plan
     if bars is None or bars.empty:
-        return Update(True, f"I couldn't get a fresh price for {who}, so check it before you do anything." + plan)
+        return True, f"I couldn't get a fresh price for {who}, so check it before you do anything." + plan
 
     price, last = float(bars["Close"].iloc[-1]), bars.index[-1]
-    change = (price / entry - 1) * 100
-    moved = "right where it was" if abs(change) < 0.05 else f"{'up' if change > 0 else 'down'} {abs(change):.1f}%"
+    way = "up" if price > entry else "down"
+    if wording.flat(entry, price):
+        since = "right where it was since the alert"
+    elif how == wording.PLAIN:
+        since = f"{way} from {cost(entry)} when the alert went out"
+    elif how == wording.FULL:
+        since = f"{way} {wording.change(entry, price)}, since the alert"
+    else:
+        since = f"{way} {abs(price / entry - 1):.1%} since the alert"
     closed = now.time() >= data.MARKET_CLOSE or now.date() != last.date()
-    spot = f"{'It closed' if closed else 'Right now it is'} at {price:.2f}, {moved} since the alert."
+    spot = f"{'It closed' if closed else 'Right now it is'} at {cost(price)}, {since}."
     if not trade:
-        return Update(True, f"{who}: {spot}")
+        return True, f"{who}: {spot}"
 
     alert_time = datetime.strptime(meta["alert_time"], "%Y-%m-%d %H:%M").replace(tzinfo=data.NY)
     after = bars[bars.index > alert_time]
     res = outcomes.resolve(meta["direction"], entry, meta["stop"], meta["target"], after, False)
     if res.outcome != "Open":
         at = clock(datetime.strptime(res.closed_at, "%Y-%m-%d %H:%M").replace(tzinfo=data.NY).astimezone(tz))
-        what = (f"hit the stop at {meta['stop']:.2f}" if res.outcome == "Stopped out"
-                else f"already reached the goal of {meta['target']:.2f}")
-        return Update(False, f"The {who} trade is over. It {what} around {at}. {spot}")
+        what = (f"hit the stop at {cost(meta['stop'])}" if res.outcome == "Stopped out"
+                else f"already reached the goal of {cost(meta['target'])}")
+        return False, f"The {who} trade is over. It {what} around {at}. {spot}"
     if closed and not is_pullback(meta["setup"]):
-        return Update(False, f"The {who} trade is over. It was a same-day idea and the market has closed. {spot}")
+        return False, f"The {who} trade is over. It was a same-day idea and the market has closed. {spot}"
 
     risk, room = abs(price - meta["stop"]), abs(meta["target"] - price)
-    left = f"From here it is {risk:.2f} a share to the stop and {room:.2f} to the goal."
+    unit = " points" if how == wording.FULL else ""
+    left = f"From here it is {cost(risk)}{unit} a share to the stop and {cost(room)} to the goal."
     if room < risk:
         left += " So there is now more to lose than to gain compared with the plan."
-    return Update(True, f"The {who} trade is still alive. {spot} The stop is still {meta['stop']:.2f} "
-                        f"and the goal is still {meta['target']:.2f}. {left}")
+    return True, (f"The {who} trade is still alive. {spot} The stop is still {cost(meta['stop'])} "
+                  f"and the goal is still {cost(meta['target'])}. {left}")
 
 
 # ---------- the follow-up itself ----------
@@ -359,7 +380,7 @@ class Follower:
         nxt = {**meta, "n": meta["n"] + 1, "misses": 0 if asked else meta["misses"] + 1}
         opening = "Hey, calling you back like you asked." if asked else "Hey, trying you again about an alert you missed."
         try:
-            notify.place_call(f"{opening} {up.text}", f"WHERE IT STANDS NOW\n{up.text}\n\nTHE ORIGINAL ALERT\n{meta['details']}",
+            notify.place_call(f"{opening} {up.spoken}", f"WHERE IT STANDS NOW\n{up.spoken}\n\nTHE ORIGINAL ALERT\n{meta['details']}",
                               self.cfg, meta=nxt, leave_message=False)
         except Exception as e:
             log.error("callback for %s could not be placed: %s", meta["ticker"], type(e).__name__)

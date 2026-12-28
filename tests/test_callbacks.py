@@ -155,7 +155,7 @@ def test_missed_call_notifies_then_calls_back_with_fresh_prices(phone, cfg):
     assert [m["title"] for m in p.pushes] == ["Missed call: NVDA alert"]
     assert p.pushes[0]["time"] - START.timestamp() <= 120
     assert "still alive" in p.pushes[0]["message"] and "call you at 11:11 AM" in p.pushes[0]["message"]
-    assert "Right now it is at 101.00" in p.placed[1][1] and p.placed[1][2] is False
+    assert "Right now it is at $101, up from $100 when" in p.placed[1][1] and p.placed[1][2] is False
 
 
 def test_gives_up_after_two_missed_callbacks(phone, cfg):

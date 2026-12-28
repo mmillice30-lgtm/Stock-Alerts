@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from . import data
+from . import data, wording
 
 log = logging.getLogger(__name__)
 
@@ -58,8 +58,12 @@ class Headline:
 
 @dataclass
 class MoveReason:
-    spoken: str = ""    # read out on the call
+    spoken: str = ""    # read out on the call, with points and percentages
     details: str = ""   # background the voice can use if asked
+    plain: str = ""     # read out instead by the easy-to-follow voices: dollar prices only
+
+    def said(self, how: str) -> str:
+        return self.plain if how == wording.PLAIN else self.spoken
 
 
 def company_names(ticker: str, info: dict) -> list[str]:
@@ -146,30 +150,37 @@ def pick_headline(items: list[dict], ticker: str, names: list[str], change_pct: 
     return best
 
 
-def describe(name: str, change_pct: float | None, headline: Headline | None, news_ok: bool) -> MoveReason:
-    parts, details = [], []
-    if change_pct is not None:
-        if abs(change_pct) < 0.05:
-            move = f"{name} is flat today."
+def describe(name: str, before: float | None, price: float, headline: Headline | None, news_ok: bool) -> MoveReason:
+    """before: the last close, or None when it isn't known."""
+    parts, details, plain = [], [], []
+    if before is not None:
+        if wording.flat(before, price):
+            parts.append(f"{name} is flat today.")
+            plain.append(parts[0])
         else:
-            move = f"{name} is {'up' if change_pct > 0 else 'down'} {abs(change_pct):.1f}% today."
-        parts.append(move)
-        details.append(move)
+            way = "up" if price > before else "down"
+            parts.append(f"{name} is {way} {wording.change(before, price)}, today.")
+            plain.append(f"{name} {wording.moved(before, price, wording.PLAIN)} today.")
+        details.append(f"{parts[0]} The last close was {before:.2f} and it is now {price:.2f}.")
     if headline:
         lead = "Possible reason" if headline.supports_move else "In the news"
         end = "" if headline.title[-1] in ".?!" else "."
         parts.append(f"{lead}, from {headline.source}: {headline.title}{end}")
+        news = wording.plain_news(parts[-1])
+        plain.append(news if news == parts[-1] else f"{news}.")
         details.append(f'Headline from {headline.source}: "{headline.title}"')
         if headline.summary:
             details.append(f'Article summary: "{headline.summary}"')
         details.append("The headline is not confirmed as the cause of the move.")
     elif news_ok:
         parts.append("I didn't find a clear headline behind the move.")
+        plain.append(parts[-1])
         details.append("No clear headline was found, so the cause of the move is unknown.")
     else:
         parts.append("I couldn't check the news.")
+        plain.append(parts[-1])
         details.append("The news could not be checked, so the cause of the move is unknown.")
-    return MoveReason(" ".join(parts), "\n".join(details))
+    return MoveReason(" ".join(parts), "\n".join(details), " ".join(plain))
 
 
 def explain(ticker: str, price: float, now: datetime | None = None) -> MoveReason:
@@ -178,12 +189,13 @@ def explain(ticker: str, price: float, now: datetime | None = None) -> MoveReaso
     try:
         info = data.fundamentals(ticker)
         names = company_names(ticker, info)
-        change, since = None, now - timedelta(hours=24)
+        last_close, change, since = None, None, now - timedelta(hours=24)
         try:
             daily = data.daily(ticker, period="1mo")
             before = daily[daily.index.date < now.date()]
             if not before.empty:
-                change = (price / float(before["Close"].iloc[-1]) - 1) * 100
+                last_close = float(before["Close"].iloc[-1])
+                change = (price / last_close - 1) * 100
                 since = datetime.combine(before.index[-1].date(), time(16, 0), tzinfo=data.NY)
         except Exception as e:
             log.warning("day change unavailable for %s: %s", ticker, e)
@@ -193,15 +205,15 @@ def explain(ticker: str, price: float, now: datetime | None = None) -> MoveReaso
         except Exception as e:
             log.warning("news unavailable for %s: %s", ticker, e)
             headline, news_ok = None, False
-        return describe(names[0] if names else ticker, change, headline, news_ok)
+        return describe(names[0] if names else ticker, last_close, price, headline, news_ok)
     except Exception as e:
         log.warning("no move reason for %s: %s", ticker, e)
         return MoveReason()
 
 
-# Chart signals in plain words, most telling first. Patterns match the wording in technicals.py.
+# Chart signals in plain words, without percentages, most telling first. Patterns match the wording in technicals.py.
 SIGNALS = [
-    (r"([\d.]+)% lower over 5 days", r"it has dropped \1 percent over five days"),
+    (r"[\d.]+% lower over 5 days", "it has dropped over the past five days"),
     (r"above its 200-day average", "its long-term trend is still up"),
     (r"broke opening-range high", "it broke above its opening range"),
     (r"broke opening-range low", "it broke below its opening range"),
@@ -215,7 +227,17 @@ SIGNALS = [
 ]
 
 
-def spoken_signals(reason: str) -> str:
+# Company facts that hold a percentage. Patterns match the wording in fundamentals.py.
+FACTS = [
+    (r"revenue growing", "sales are growing"),
+    (r"earnings growing", "profits are growing"),
+    (r"profit margin", "it keeps a good share of its sales as profit"),
+    (r"ROE", "it earns a good return on its money"),
+    (r"upside to analyst target", "analysts expect a higher price"),
+]
+
+
+def plain_signals(reason: str) -> str:
     """Turn an alert's written reason into one spoken sentence: two chart signals and one fundamental."""
     tech, _, rest = reason.partition(" Fundamentals: ")
     said = []
@@ -226,5 +248,6 @@ def spoken_signals(reason: str) -> str:
     said = said[:2]
     fund = rest.split(" Watch: ")[0].rstrip(".").split(", ")[0]
     if fund and fund != "fundamentals neutral":
+        fund = next((words for pattern, words in FACTS if re.search(pattern, fund)), re.sub(r" \(.*?\)", "", fund))
         said.append(f"on the company side, {fund}")
     return f"Why this alert: {', and '.join([', '.join(said[:-1]), said[-1]]) if len(said) > 1 else said[0]}." if said else ""

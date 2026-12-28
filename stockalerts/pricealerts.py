@@ -95,7 +95,8 @@ def check(cfg: dict, get_price, now: datetime, deliver) -> list[Rule]:
             continue
         word = "above" if rule.direction == "above" else "below"
         from .names import label
-        text = (f"Price alert. {label(rule.ticker)} is at {price:.2f}, {word} your {rule.price:g} level."
+        from .wording import dollars
+        text = (f"Price alert. {label(rule.ticker)} is at {dollars(price)}, {word} your {dollars(rule.price)} level."
                 + (f" Your note: {rule.note}." if rule.note else ""))
         sent = deliver(f"{rule.ticker} {word} {rule.price:g}", text, rule.ticker, price)
         record(rule, price, sent, now.strftime("%Y-%m-%d %H:%M"))

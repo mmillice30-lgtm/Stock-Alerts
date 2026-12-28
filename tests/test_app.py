@@ -237,7 +237,7 @@ def tesla(monkeypatch):
 def test_move_reason_quotes_a_matching_headline(tesla):
     r = tesla(story("Tesla names new CEO of energy unit", "2026-12-17T16:00:00Z"),
               story("Tesla falls after weaker delivery report"))
-    assert r.spoken == ("Tesla is down 5.0% today. Possible reason, from Reuters: "
+    assert r.spoken == ("Tesla is down 9.50 points, or 5.0%, today. Possible reason, from Reuters: "
                         "Tesla falls after weaker delivery report.")
     assert "not confirmed" in r.details
 
@@ -255,7 +255,7 @@ def test_move_reason_quotes_a_matching_headline(tesla):
     {"id": "2", "content": None},
 ])
 def test_move_reason_never_makes_up_a_cause(tesla, item):
-    assert tesla(item).spoken == "Tesla is down 5.0% today. I didn't find a clear headline behind the move."
+    assert tesla(item).spoken == "Tesla is down 9.50 points, or 5.0%, today. I didn't find a clear headline behind the move."
 
 
 def test_move_reason_small_move_or_neutral_news_is_not_a_reason(tesla):
@@ -310,13 +310,13 @@ def test_trade_call_says_why(monkeypatch, cfg):
     a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
     said = []
     monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg, **k: said.append((spoken, details)))
-    monkeypatch.setattr(movereason, "explain", lambda t, p: movereason.MoveReason("ABC is up 2.0% today.", "Background."))
+    monkeypatch.setattr(movereason, "explain", lambda t, p: movereason.MoveReason("ABC is up 2.0% today.", "Background.", "ABC rose from $98 to $100 today."))
     cfg["alerts"].update(push=False, call=True)
     assert notify.deliver(a, cfg) == ["call"]
     spoken, details = said[0]
     print(spoken)
-    assert spoken.startswith("Hey, quick stock alert. ABC looks like a possible buy") and spoken.endswith("ABC is up 2.0% today.")
-    assert "Why this alert: " in spoken and "revenue growing 25%" in spoken
+    assert spoken.startswith("Hey, quick stock alert. ABC looks like a possible buy") and spoken.endswith("ABC rose from $98 to $100 today.")
+    assert "Why this alert: " in spoken and "sales are growing" in spoken
     assert details.endswith("Background.")
 
 
@@ -419,7 +419,7 @@ def test_calls_are_clear_and_unhurried(cfg, bland):
     assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
     assert call["voicemail"]["message"] == call["first_sentence"]
     assert "unhurried" in call["task"]
-    assert call["interruptibility"] == 0           # a "hello?" shouldn't cut the alert off
+    assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
     assert voices.paced("AAPL is at 251.20.") == "AAPL is at 251.20."
 
 

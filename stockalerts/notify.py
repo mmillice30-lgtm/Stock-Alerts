@@ -173,7 +173,7 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         "first_sentence": voices.paced(spoken),
         "background_track": "none",     # left out, Bland plays quiet phone static behind the voice
         "max_duration": voice.max_minutes,
-        "interruptibility": 0,          # 0-4; at 1 or more, a "hello?" can stop the alert or restart it
+        "interruptibility": 1,          # 0-4; at Bland's default of 2 a "hello?" stops the alert mid-sentence
         "voicemail": {"action": "leave_message", "message": voices.paced(spoken)},
     }
     if voice.sound:
@@ -234,7 +234,8 @@ def cancel_call(call_id: str) -> None:
 
 def send_call(alert, body: str, cfg: dict | None = None, move: movereason.MoveReason | None = None) -> None:
     move = move or movereason.MoveReason()
-    spoken = voices.trade_opening(alert, move.spoken, voices.current(cfg).style)
+    voice = voices.current(cfg)
+    spoken = voices.trade_opening(alert, move.said(voice.wording), voice.style)
     details = "\n\n".join(p for p in (body, move.details) if p)
     place_call(spoken, details, cfg, meta=callbacks.first_call(callbacks.trade_meta(alert, details), cfg))
 
@@ -253,7 +254,7 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
             move = movereason.explain(ticker, price) if price is not None else movereason.MoveReason()
             details = "\n\n".join(p for p in (text, move.details) if p)
             meta = callbacks.first_call(callbacks.price_meta(ticker, price, details), cfg) if price is not None else None
-            place_call(" ".join(p for p in (text, move.spoken) if p), details, cfg, meta=meta)
+            place_call(" ".join(p for p in (text, move.said(voices.current(cfg).wording)) if p), details, cfg, meta=meta)
             sent.append("call")
         except Exception as e:
             log.error("call failed for %s: %s", ticker, e)
@@ -266,13 +267,14 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
     return sent
 
 
-def deliver_debrief(title: str, text: str, spoken: str, cfg: dict, mood: str = "") -> list[str]:
-    """Send the daily debrief on the channels picked in debrief.send_by."""
+def deliver_debrief(title: str, text: str, spoken: str, cfg: dict, mood: str = "", details: str = "") -> list[str]:
+    """Send the daily debrief on the channels picked in debrief.send_by.
+    `details` is what a call can answer questions from."""
     # ntfy shows the tag as an emoji: confetti on a good day, a siren on a bad one
     tag = {"up": "tada", "down": "rotating_light"}.get(mood, "chart_with_upwards_trend")
     channels = {
         "push": lambda: send_push(title, text, click=cfg["debrief"].get("app_url", ""), tag=tag),
-        "call": lambda: place_call(spoken, text, cfg, kind="debrief"),
+        "call": lambda: place_call(spoken, details or text, cfg, kind="debrief"),
         "email": lambda: send_email(title, text),
     }
     sent = []
