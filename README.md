@@ -73,6 +73,14 @@ Bland credits. Turn off with `call: false` in `config.yaml`.
 Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
 run the `Market scan` workflow with `test-alert` and choose the voice (this places a real call).
 
+**Missed calls.** If an alert call goes unanswered, reaches voicemail or gets cut off before the prices
+are read, a notification goes out right away and the app calls back about 10 minutes later, then 30 minutes
+after that. Each callback says where the price is now and whether the trade is still alive. If the trade
+already hit its stop or goal, you get a notification instead of a call. To pick your own time, tell the caller
+"call me back in 15 minutes" or "at 7:30", or press and hold the notification for **Got it**, **Call me now**
+and **Call in 1 hour**. Hanging up on a callback stops them. Settings are under `callbacks` in `config.yaml`;
+each callback uses Bland credits. The `Missed call callbacks` workflow does this, started by `Market scan`.
+
 ### 2. Real text messages (optional, paid)
 Carrier email-to-text was shut down by AT&T, Verizon and T-Mobile in 2025, so real
 texts need a service like Twilio: a few dollars a month plus a phone-number
