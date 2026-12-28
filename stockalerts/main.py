@@ -23,7 +23,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, callbacks, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle, voices, wording
+from . import alertlog, callbacks, callprefs, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle, voices, wording
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -216,6 +216,7 @@ def preview_debrief(cfg: dict) -> None:
     print(f"{d.title}\n\n{d.text()}\n\nSPOKEN VERSION")
     for how in (wording.PLAIN, wording.FULL):
         print(f"\n{how}: {d.spoken(how=how)}")
+    print("\nFOR QUESTIONS ON THE CALL\n" + "\n".join(debrief.stock_facts(d.stocks, d.rated)))
 
 
 def health(cfg: dict) -> bool:
@@ -266,9 +267,10 @@ def debrief_call(cfg: dict, recap: bool = False) -> None:
     if old:
         notify.cancel_call(old)     # stops here if it fails, so the person never gets both calls
         print("Cancelled the earlier call")
-    how = voices.current(cfg, "debrief").wording
-    notify.place_call(d.spoken(recap, how), d.text(how), cfg, kind="debrief", at=at)
-    print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", d.spoken(recap, how))
+    how = voices.current(cfg, "debrief", callprefs.owner().voice).wording
+    spoken = d.spoken(recap, how=how)
+    notify.place_call(spoken, d.details(how=how), cfg, kind="debrief", at=at)
+    print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", spoken)
 
 
 def push_test(cfg: dict) -> None:

@@ -87,8 +87,8 @@ def report(**kw):
 def test_daily_report(daily):
     d = report(daily=daily)
     for recap in (False, True):
-        assert not wording.NUMBERS.search(d.spoken(recap, wording.PLAIN))
-    assert not wording.NUMBERS.search(d.text(wording.PLAIN))
+        assert not wording.NUMBERS.search(d.spoken(recap, how=wording.PLAIN))
+    assert not wording.NUMBERS.search(d.details(how=wording.PLAIN))
     assert "points" not in d.text()     # notifications and the web app stay as they were
 
 
@@ -96,6 +96,10 @@ def test_daily_report_moves():
     d = report()
     assert "UPP rose from $100 to $105 today" in d.spoken(how=wording.PLAIN)
     assert "points, or 5.0%, from" in d.spoken(how=wording.FULL)
+    assert "UPP (UPP): rose 5.00 points" in d.details(how=wording.FULL)
+    calm = make(config("casual") | {"watchlist": ["FLT", "SML"]}, daily={**DAILY, "SML": bars(0.01)})
+    assert "watch SML tomorrow. It rose from $100 to $101 today" in calm.spoken(how=wording.PLAIN)
+    assert "It rose 1.00 points, or 1.0%, from 100.00 to 101.00 today" in calm.spoken(how=wording.FULL)
 
 
 @pytest.mark.parametrize("voice, plain", [("casual", True), ("semi-casual", True), ("professional", False)])
