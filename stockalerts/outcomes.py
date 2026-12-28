@@ -1,4 +1,4 @@
-"""Work out how an alert played out from the bars after it fired (day-trade rules)."""
+"""Work out how an alert played out from the bars after it fired."""
 from dataclasses import dataclass
 
 import pandas as pd
@@ -6,7 +6,7 @@ import pandas as pd
 
 @dataclass
 class Outcome:
-    outcome: str        # "Target hit", "Stopped out", "Closed at end of day", or "Open"
+    outcome: str        # "Target hit", "Stopped out", "Closed at end of day", "Closed after 10 days" or "Open"
     exit_price: float
     result_pct: float
     r_multiple: float
@@ -14,7 +14,7 @@ class Outcome:
 
 
 def resolve(direction: str, entry: float, stop: float, target: float,
-            bars_after: pd.DataFrame, session_over: bool) -> Outcome:
+            bars_after: pd.DataFrame, session_over: bool, time_up: str = "Closed at end of day") -> Outcome:
     """Walk bars after the alert. If a bar touches both stop and target, assume the stop (conservative)."""
     risk = abs(entry - stop) or 1e-9
     sign = 1 if direction == "long" else -1
@@ -33,5 +33,5 @@ def resolve(direction: str, entry: float, stop: float, target: float,
             return make("Target hit", target, ts)
 
     if session_over and not bars_after.empty:
-        return make("Closed at end of day", float(bars_after["Close"].iloc[-1]), bars_after.index[-1])
+        return make(time_up, float(bars_after["Close"].iloc[-1]), bars_after.index[-1])
     return Outcome("Open", float("nan"), 0.0, 0.0, "")

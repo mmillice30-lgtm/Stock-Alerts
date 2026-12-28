@@ -7,7 +7,12 @@
   python -m stockalerts.main debrief     send the end-of-day debrief if it is due and not sent yet
   python -m stockalerts.main debrief-wait     wait until the debrief is due (used by the workflow)
   python -m stockalerts.main debrief-preview  print the debrief for today without sending it
+  python -m stockalerts.main debrief-call     phone today's debrief once, at CALL_AT (HH:MM Eastern) or now
+  python -m stockalerts.main recap-call       same, but only what to watch next
+  python -m stockalerts.main push-test   send one test notification (no call) and list what ntfy accepted lately
+  python -m stockalerts.main callbacks   watch today's alert calls and call back the missed ones
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
+  python -m stockalerts.main ratings     rate about 500 stocks 0-100 for day traders and long-term investors
   python -m stockalerts.main voices      list Bland's public voices you can use in call_voices
   python -m stockalerts.main preview     print what a call would say about each stock now (calls nobody)
 """
@@ -18,7 +23,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, sheets, userprices
+from . import alertlog, callbacks, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -59,10 +64,12 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
     logs = alertlog.open_logs(cfg)
     counts = alertlog.alerted_counts(logs, today)
 
+    swing = cfg["signals"].get("strategy") == "pullback"
+    holding = alertlog.open_pullbacks(logs) if swing else set()
     limit = cfg["scan"]["max_alerts_per_ticker_per_day"]
     fired: list[Alert] = []
     for ticker in cfg["watchlist"]:
-        if counts.get(ticker, 0) >= limit:
+        if counts.get(ticker, 0) >= limit or ticker in holding:
             continue
         try:
             bars = data.intraday(ticker, cfg["scan"]["intraday_interval"])
@@ -70,7 +77,11 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
                 continue
             info = data.fundamentals(ticker)
             names.name_for(ticker, info)  # remember the company name for alerts and the app
-            alert = evaluate(ticker, bars, data.daily(ticker), info, cfg, now=now.replace(tzinfo=None))
+            if swing:
+                alert = pullback.evaluate(ticker, float(bars["Close"].iloc[-1]), data.daily(ticker), info, cfg,
+                                          now.replace(tzinfo=None))
+            else:
+                alert = evaluate(ticker, bars, data.daily(ticker), info, cfg, now=now.replace(tzinfo=None))
         except Exception as e:
             log.warning("%s skipped: %s", ticker, e)
             continue
@@ -87,7 +98,25 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
         counts[ticker] = counts.get(ticker, 0) + 1
         fired.append(alert)
     log.info("Scan done: %d tickers, %d alerts", len(cfg["watchlist"]), len(fired))
+    try:  # app users who said they day trade: their stocks' alerts and big moves (needs the Supabase secrets)
+        notify_day_traders(cfg, fired, now, force)
+    except Exception as e:
+        log.error("day-trader notifications failed: %s", e)
     return fired
+
+
+def _push_to(topic, title, body, ticker):
+    return notify.send_push(title, body, ticker, topic=topic)
+
+
+def notify_day_traders(cfg: dict, fired: list, now, force: bool = False) -> int:
+    def move(ticker):
+        bars = data.intraday(ticker, "5m", days=1)
+        if bars.empty or (not force and not data.is_trading_day(bars, now)):
+            return None
+        return float(bars["Open"].iloc[0]), float(bars["Close"].iloc[-1])
+    pct = float((cfg.get("user_alerts") or {}).get("day_move_pct", 3.0))
+    return userstyle.on_scan(fired, move, _push_to, now, pct)
 
 
 def loop(cfg: dict) -> None:
@@ -103,6 +132,7 @@ def loop(cfg: dict) -> None:
                 update_outcomes(cfg)
                 last_outcome_day = now.date()
             send_debrief(cfg)
+            callbacks.follow(cfg, max_minutes=0)
         except Exception as e:
             log.exception("scan failed: %s", e)
         time.sleep(max(30, interval - (time.time() - start)))
@@ -120,13 +150,17 @@ def update_outcomes(cfg: dict) -> int:
                 alert_time = datetime.strptime(str(r["Time (ET)"]), "%Y-%m-%d %H:%M").replace(tzinfo=data.NY)
                 t = r["Ticker"]
                 if t not in bars_cache:
-                    bars_cache[t] = data.intraday(t, "5m", days=7)
+                    bars_cache[t] = data.intraday(t, "5m", days=30)  # covers a 10-day trade
                 bars = bars_cache[t]
-                day = bars[bars.index.date == alert_time.date()]
-                after = day[day.index > alert_time]
-                session_over = now.date() > alert_time.date() or now.time() >= data.MARKET_CLOSE
+                dates = sorted({d for d in bars.index.date if d >= alert_time.date()})
+                swing = pullback.is_pullback(r["Setup"])
+                max_days = cfg["signals"]["pullback"]["max_days"] if swing else 1
+                dates = dates[:max_days]
+                after = bars[(bars.index > alert_time) & [d in dates for d in bars.index.date]]
+                session_over = len(dates) == max_days and (now.date() > dates[-1] or now.time() >= data.MARKET_CLOSE)
                 res = outcomes.resolve(r["Direction"], float(r["Entry"]), float(r["Stop"]),
-                                       float(r["Target"]), after, session_over)
+                                       float(r["Target"]), after, session_over,
+                                       f"Closed after {max_days} days" if swing else "Closed at end of day")
             except Exception as e:
                 log.warning("outcome for %s row %d skipped: %s", lg.name, i, e)
                 continue
@@ -145,6 +179,10 @@ def send_debrief(cfg: dict) -> None:
         return
     update_outcomes(cfg)    # so today's alerts show how they ended
     log.info("Debrief sent via %s", debrief.send(cfg, now))
+    try:  # each app user's own overview, shaped by their trading style
+        userstyle.send_daily(data.daily, _push_to, now.date())
+    except Exception as e:
+        log.error("app users' overviews failed: %s", e)
 
 
 def wait_for_debrief(cfg: dict, max_wait: int = 150 * 60) -> bool:
@@ -154,10 +192,15 @@ def wait_for_debrief(cfg: dict, max_wait: int = 150 * 60) -> bool:
     if due:
         log.info("Debrief due in %.0f minutes", wait / 60)
         time.sleep(wait)
+    set_output("due", due)
+    return due
+
+
+def set_output(name: str, value: bool) -> None:
+    """Pass a yes or no on to the next workflow step."""
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"due={'true' if due else 'false'}\n")
-    return due
+            f.write(f"{name}={'true' if value else 'false'}\n")
 
 
 def preview_debrief(cfg: dict) -> None:
@@ -208,6 +251,31 @@ def test_alert(cfg: dict) -> None:
     print("Sent via:", sent or "nothing (check settings)")
 
 
+def debrief_call(cfg: dict, recap: bool = False) -> None:
+    """Phone today's debrief, or a short recap, at CALL_AT (HH:MM Eastern today) or right away.
+    Bland holds the call until then, so a late GitHub start doesn't make it late."""
+    now, at = data.now_ny(), None
+    if os.environ.get("CALL_AT"):
+        at = datetime.combine(now.date(), datetime.strptime(os.environ["CALL_AT"], "%H:%M").time(), data.NY)
+        if at <= now:
+            raise SystemExit(f"{at:%H:%M} Eastern has already passed; no call placed")
+    d = debrief.build_live(cfg, now.date())
+    old = os.environ.get("REPLACES_CALL")
+    if old:
+        notify.cancel_call(old)     # stops here if it fails, so the person never gets both calls
+        print("Cancelled the earlier call")
+    notify.place_call(d.spoken(recap), d.text(), cfg, kind="debrief", at=at)
+    print(f"Call set for {at:%Y-%m-%d %H:%M} ET" if at else "Call placed", "\n", d.spoken(recap))
+
+
+def push_test(cfg: dict) -> None:
+    """Send one test notification (no call), then list what ntfy has accepted lately."""
+    notify.send_push("Stock Alerts test", "If you can see this, phone notifications are working.",
+                     click=cfg["debrief"].get("app_url", ""))
+    for when, title in notify.recent_pushes():
+        print(f"accepted by ntfy {datetime.fromtimestamp(when, data.NY):%Y-%m-%d %H:%M} ET: {title}")
+
+
 def preview(cfg: dict) -> None:
     for ticker in cfg["watchlist"]:
         try:
@@ -227,12 +295,21 @@ def preview(cfg: dict) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
     p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "test-alert", "preview", "voices"])
+                                       "debrief-preview", "push-test", "debrief-call", "recap-call", "test-alert", "preview", "voices", "callbacks",
+                                       "ratings"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config(args.config)
+    try:
+        return run(args, cfg)
+    finally:    # even if something later failed, a call that went out still gets followed up
+        if notify.to_follow:
+            set_output("called", True)
+
+
+def run(args, cfg: dict) -> int:
     if args.command == "scan":
         scan(cfg, force=args.force)
     elif args.command == "loop":
@@ -249,8 +326,16 @@ def main(argv=None) -> int:
         preview_debrief(cfg)
     elif args.command == "test-alert":
         test_alert(cfg)
+    elif args.command in ("debrief-call", "recap-call"):
+        debrief_call(cfg, recap=args.command == "recap-call")
+    elif args.command == "push-test":
+        push_test(cfg)
     elif args.command == "preview":
         preview(cfg)
+    elif args.command == "callbacks":
+        set_output("waiting", callbacks.follow(cfg))
+    elif args.command == "ratings":
+        ratings.update(cfg)
     elif args.command == "voices":
         for v in notify.public_voices():
             print(f"{v.get('voice_id') or v.get('id')}  {v.get('name')}: {v.get('description') or ''} {v.get('tags') or ''}")

@@ -2,6 +2,8 @@ name: Market scan
 
 on:
   schedule:
+    # Backup only: GitHub starts these 30-56 minutes apart. The real 5-minute timer is a
+    # cron-job.org job that starts this workflow with command=scan (see README).
     # Every 5 minutes, 13:00-20:55 UTC Mon-Fri (covers US market hours in both EST and EDT).
     # The app itself skips scans outside 9:45 AM - 3:30 PM Eastern.
     - cron: "*/5 13-20 * * 1-5"
@@ -12,6 +14,12 @@ on:
       command:
         description: "scan, outcomes, health, test-alert, preview or voices"
         default: "health"
+      call_at:
+        description: "For debrief-call and recap-call: time today, HH:MM Eastern (empty = now)"
+        default: ""
+      replaces_call:
+        description: "For debrief-call and recap-call: Bland ID of a waiting call to cancel first"
+        default: ""
       voice:
         description: "Call voice to try with test-alert"
         type: choice
@@ -24,6 +32,7 @@ concurrency:
 
 permissions:
   contents: write   # lets the job save logs/alerts.csv back to the repo
+  actions: write    # lets the job start the callbacks workflow after an alert call
 
 jobs:
   run:
@@ -31,19 +40,26 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # newest log, so a run that waited in line can't repeat an alert
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
       - name: Run
+        id: run
         env:
+          COMMAND: ${{ inputs.command }}
+          REPLACES_CALL: ${{ inputs.replaces_call }}
+          CALL_AT: ${{ inputs.call_at }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
           CALL_VOICE: ${{ inputs.voice != 'saved setting' && inputs.voice || '' }}
           ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}
+          CALL_NAME: ${{ secrets.CALL_NAME }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
@@ -58,13 +74,23 @@ jobs:
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            CMD="${{ github.event.inputs.command }}"
+            CMD="$COMMAND"
           elif [ "${{ github.event.schedule }}" = "20 21 * * 1-5" ]; then
             CMD="outcomes"
           else
             CMD="scan"
           fi
           python -m stockalerts.main "$CMD"
+      - name: Watch for missed calls
+        if: always() && steps.run.outputs.called == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3; do
+            gh workflow run callbacks.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
       - name: Save alert log
         if: always()
         run: |

@@ -1,31 +1,45 @@
 # Stock Alerts
 
 Watches a list of US stocks during market hours and sends an alert to your phone
-when it finds a day-trade setup that also passes a fundamental quality check.
+when it finds a trade setup that also passes a fundamental quality check.
 Every alert is logged to `logs/alerts.csv` (and optionally a Google Sheet), and
 after the close the app fills in whether the trade hit its target, was stopped
-out, or closed flat.
+out, or ran out of time.
 
 **Alerts are information only. This app never places trades.**
 
 ## How it decides
 
-Every 5 minutes (9:45 AM to 3:30 PM Eastern) it looks at each stock:
+`signals.strategy` in `config.yaml` picks the kind of trade.
 
-1. **Technical (day-trading) score, 0-100**, from 5-minute bars: price vs. VWAP,
-   9/21 EMA trend and crossovers, MACD momentum, RSI (strong but not overbought),
-   opening-range breakout, relative volume vs. the same time on prior days, and
-   the daily trend (50/200-day averages). Stretched moves far from VWAP and
-   overbought RSI are penalised so it doesn't chase.
-2. **Fundamental score, 0-100**: revenue and earnings growth, profit margin, ROE,
-   debt, valuation (PEG or forward P/E), free cash flow, analyst rating and
-   upside to the analyst target.
-3. **Confidence** = 65% technical + 35% fundamental. It alerts only when
-   confidence is at least 70, fundamentals are at least 50, and volume is at
-   least 1.3x normal. One alert per stock per day.
-4. **Entry / stop / target**: entry is the current price, stop is 1.5x the
-   5-minute ATR below (tightened to just under VWAP when that's closer), and the
-   target is 2x the risk.
+**`pullback` (default): 1-10 day trades.** It alerts when all of these are true:
+
+1. The stock closed above its 200-day average (long-term uptrend).
+2. It has just dropped sharply (2-day RSI below 10).
+3. Its fundamental score is at least 50 of 100: revenue and earnings growth, profit margin, ROE, debt,
+   valuation, free cash flow, analyst rating and target.
+
+Entry is the current price, the stop is 2.5x the average daily range below, and the target is 1.5x above.
+If neither is hit, the trade closes on the 10th trading day. A stock isn't alerted again while its trade is open.
+
+**The rating is a past win rate:** about 60 of 100 trades like this made money after costs in the 2021-2026
+test. It is the same for every alert of this kind, and the setup did not beat simply holding the average stock.
+See [research/README.md](research/README.md).
+
+**`daytrade`: the original same-day trades**, scored 0-100 (65% chart, 35% company) from 5-minute bars: VWAP,
+9/21 EMA, MACD, RSI, opening-range breakout and volume. In testing this score did not predict winners, and the
+trades lost money after costs.
+
+## The 0-100 ratings
+
+The `Stock ratings` job rates about 500 big US stocks each weekday evening and saves `logs/ratings.json` for the app:
+
+- **Day trading: room to move.** High means bigger moves in a day, up or down.
+- **Long term: steadiness.** High means the stock less often fell 20% or more over the next year in testing.
+
+The app puts the one for the person's trading style first. Neither rating says the price will go up. Next to them the
+app shows what analysts say (`stockalerts/analysts.py`), which is not part of the score. Tests and limits are in
+[research/README.md](research/README.md).
 
 All the thresholds and the watchlist are in `config.yaml`.
 
@@ -59,6 +73,14 @@ Bland credits. Turn off with `call: false` in `config.yaml`.
 Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
 run the `Market scan` workflow with `test-alert` and choose the voice (this places a real call).
 
+**Missed calls.** If an alert call goes unanswered, reaches voicemail or gets cut off before the prices
+are read, a notification goes out right away and the app calls back about 10 minutes later, then 30 minutes
+after that. Each callback says where the price is now and whether the trade is still alive. If the trade
+already hit its stop or goal, you get a notification instead of a call. To pick your own time, tell the caller
+"call me back in 15 minutes" or "at 7:30", or press and hold the notification for **Got it**, **Call me now**
+and **Call in 1 hour**. Hanging up on a callback stops them. Settings are under `callbacks` in `config.yaml`;
+each callback uses Bland credits. The `Missed call callbacks` workflow does this, started by `Market scan`.
+
 ### 2. Real text messages (optional, paid)
 Carrier email-to-text was shut down by AT&T, Verizon and T-Mobile in 2025, so real
 texts need a service like Twilio: a few dollars a month plus a phone-number
@@ -80,8 +102,19 @@ verification that can take days. Fill in the `TWILIO_*` values and set
 a private GitHub repo and add each value from `.env.example` as a repository
 secret (Settings > Secrets and variables > Actions). The `Market scan`
 workflow then runs every 5 minutes on weekdays. Use "Run workflow" with
-`test-alert` to check your phone gets alerts. Note GitHub's scheduler can run a few minutes late
-at busy times.
+`test-alert` to check your phone gets alerts. GitHub's own scheduler
+starts scans 30 to 56 minutes apart, so add a free timer:
+
+1. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   for this repository only, with the repository permission **Actions: Read and write** and nothing else.
+2. On [cron-job.org](https://cron-job.org), create a job:
+   - URL: `https://api.github.com/repos/OWNER/REPO/actions/workflows/scan.yml/dispatches`
+   - Schedule (crontab): `*/5 9-15 * * 1-5`, time zone America/New_York
+   - Method: `POST`, body: `{"ref":"main","inputs":{"command":"scan"}}`
+   - Headers: `Authorization: Bearer YOUR_TOKEN`, `Accept: application/vnd.github+json`,
+     `Content-Type: application/json`
+
+Keep the token out of the code. When it expires, the timer stops and scans fall back to GitHub's pace.
 
 **Option B: your own computer or a small server.**
 ```
@@ -102,6 +135,8 @@ python -m stockalerts.main loop      # leave running during market hours
 | `health` | Check the data feed and alert settings |
 | `debrief` | Send the end-of-day debrief if it's due and hasn't gone out today |
 | `debrief-preview` | Print the latest trading day's debrief without sending it |
+| `debrief-call`, `recap-call` | Phone today's debrief, or just what to watch next, once: at `CALL_AT` (HH:MM Eastern) or right away. Uses Bland credits |
+| `push-test` | Send one test notification (no call) and list what ntfy accepted in the last 12 hours |
 | `test-alert` | Send a sample alert to check delivery |
 | `voices` | List Bland's public voices and their IDs, for adding your own under `call_voices` |
 | `preview` | Print what a call would say about each watchlist stock right now, without calling |

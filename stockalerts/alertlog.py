@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import sheets
 from .config import ROOT, env
+from .pullback import is_pullback
 
 log = logging.getLogger(__name__)
 HEADERS = sheets.HEADERS
@@ -93,3 +94,9 @@ def alerted_counts(logs, date_str: str) -> dict[str, int]:
         for t, n in per.items():
             counts[t] = max(counts.get(t, 0), n)
     return counts
+
+
+def open_pullbacks(logs) -> set[str]:
+    """Stocks with a 1-10 day trade still running, so the same dip isn't alerted every day."""
+    return {r["Ticker"] for lg in logs for r in lg.records()
+            if is_pullback(r.get("Setup")) and str(r.get("Outcome", "")).strip() in ("", "Open")}

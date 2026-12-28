@@ -4,3 +4,5 @@ service_account*.json
 state/
 __pycache__/
 .venv/
+data/
+*.pkl

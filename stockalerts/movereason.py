@@ -201,6 +201,8 @@ def explain(ticker: str, price: float, now: datetime | None = None) -> MoveReaso
 
 # Chart signals in plain words, most telling first. Patterns match the wording in technicals.py.
 SIGNALS = [
+    (r"([\d.]+)% lower over 5 days", r"it has dropped \1 percent over five days"),
+    (r"above its 200-day average", "its long-term trend is still up"),
     (r"broke opening-range high", "it broke above its opening range"),
     (r"broke opening-range low", "it broke below its opening range"),
     (r"volume ([\d.]+)x normal", r"volume is \1 times normal"),
