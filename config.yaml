@@ -63,6 +63,12 @@ call_voices:
     voice: Matthew
     style: professional
 
+callbacks:                     # when an alert call is missed (a notification goes out right away too)
+  enabled: true
+  wait_minutes: [10, 30]       # call back 10 minutes after the first miss, then 30 minutes after the second
+  max_callbacks: 4             # most callbacks for one alert, counting the ones you ask for
+  timezone: America/Denver     # for "call me at 7:30"
+
 user_alerts:                   # app users (needs the Supabase secrets); push only
   day_move_pct: 3.0            # day traders get a push when one of their stocks moves this much since the open
 

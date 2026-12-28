@@ -10,6 +10,7 @@
   python -m stockalerts.main debrief-call     phone today's debrief once, at CALL_AT (HH:MM Eastern) or now
   python -m stockalerts.main recap-call       same, but only what to watch next
   python -m stockalerts.main push-test   send one test notification (no call) and list what ntfy accepted lately
+  python -m stockalerts.main callbacks   watch today's alert calls and call back the missed ones
   python -m stockalerts.main test-alert  send a sample alert to prove delivery works
   python -m stockalerts.main ratings     rate about 500 stocks 0-100 for day traders and long-term investors
   python -m stockalerts.main voices      list Bland's public voices you can use in call_voices
@@ -22,7 +23,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle
+from . import alertlog, callbacks, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -131,6 +132,7 @@ def loop(cfg: dict) -> None:
                 update_outcomes(cfg)
                 last_outcome_day = now.date()
             send_debrief(cfg)
+            callbacks.follow(cfg, max_minutes=0)
         except Exception as e:
             log.exception("scan failed: %s", e)
         time.sleep(max(30, interval - (time.time() - start)))
@@ -190,10 +192,15 @@ def wait_for_debrief(cfg: dict, max_wait: int = 150 * 60) -> bool:
     if due:
         log.info("Debrief due in %.0f minutes", wait / 60)
         time.sleep(wait)
+    set_output("due", due)
+    return due
+
+
+def set_output(name: str, value: bool) -> None:
+    """Pass a yes or no on to the next workflow step."""
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"due={'true' if due else 'false'}\n")
-    return due
+            f.write(f"{name}={'true' if value else 'false'}\n")
 
 
 def preview_debrief(cfg: dict) -> None:
@@ -288,13 +295,21 @@ def preview(cfg: dict) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="stockalerts")
     p.add_argument("command", choices=["scan", "loop", "outcomes", "health", "debrief", "debrief-wait",
-                                       "debrief-preview", "push-test", "debrief-call", "recap-call", "test-alert", "preview", "voices",
+                                       "debrief-preview", "push-test", "debrief-call", "recap-call", "test-alert", "preview", "voices", "callbacks",
                                        "ratings"])
     p.add_argument("--force", action="store_true", help="scan even outside market hours")
     p.add_argument("--config")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config(args.config)
+    try:
+        return run(args, cfg)
+    finally:    # even if something later failed, a call that went out still gets followed up
+        if notify.to_follow:
+            set_output("called", True)
+
+
+def run(args, cfg: dict) -> int:
     if args.command == "scan":
         scan(cfg, force=args.force)
     elif args.command == "loop":
@@ -317,6 +332,8 @@ def main(argv=None) -> int:
         push_test(cfg)
     elif args.command == "preview":
         preview(cfg)
+    elif args.command == "callbacks":
+        set_output("waiting", callbacks.follow(cfg))
     elif args.command == "ratings":
         ratings.update(cfg)
     elif args.command == "voices":
