@@ -32,6 +32,7 @@ concurrency:
 
 permissions:
   contents: write   # lets the job save logs/alerts.csv back to the repo
+  actions: write    # lets the job start the callbacks workflow after an alert call
 
 jobs:
   run:
@@ -47,6 +48,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Run
+        id: run
         env:
           COMMAND: ${{ inputs.command }}
           REPLACES_CALL: ${{ inputs.replaces_call }}
@@ -79,6 +81,16 @@ jobs:
             CMD="scan"
           fi
           python -m stockalerts.main "$CMD"
+      - name: Watch for missed calls
+        if: always() && steps.run.outputs.called == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3; do
+            gh workflow run callbacks.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
       - name: Save alert log
         if: always()
         run: |

@@ -297,7 +297,7 @@ def test_failed_lookups_do_not_stop_the_call(monkeypatch, cfg):
         monkeypatch.setattr(data, name, boom)
     monkeypatch.setattr(data, "fundamentals", lambda t: {})
     said = []
-    monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg: said.append(spoken))
+    monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg, **k: said.append(spoken))
     cfg["alerts"].update(push=False, call=True)
     assert notify.deliver_message("t", "Price alert. TSLA is at 179.00.", "TSLA", cfg, 179.0) == ["call"]
     assert said == ["Price alert. TSLA is at 179.00. I couldn't check the news."]
@@ -309,7 +309,7 @@ def test_trade_call_says_why(monkeypatch, cfg):
     from stockalerts import movereason
     a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
     said = []
-    monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg: said.append((spoken, details)))
+    monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg, **k: said.append((spoken, details)))
     monkeypatch.setattr(movereason, "explain", lambda t, p: movereason.MoveReason("ABC is up 2.0% today.", "Background."))
     cfg["alerts"].update(push=False, call=True)
     assert notify.deliver(a, cfg) == ["call"]

@@ -1,0 +1,40 @@
+name: Missed call callbacks
+
+# Market scan starts this after an alert call. It watches the call, sends a notification if it was
+# missed, and calls back with fresh prices. Everything it needs is in Bland's call list, so it can
+# stop and start again without losing track.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: callbacks          # one at a time, so nobody is called back twice
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write            # lets it start itself again when a callback is hours away
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Watch calls
+        id: watch
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
+          BLAND_FROM: ${{ secrets.BLAND_FROM }}
+          ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}
+        run: python -m stockalerts.main callbacks
+      - name: Keep watching
+        if: steps.watch.outputs.waiting == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run callbacks.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

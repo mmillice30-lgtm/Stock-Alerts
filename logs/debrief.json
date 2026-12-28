@@ -1,29 +1,42 @@
 {
- "date": "2026-12-24",
- "title": "Daily debrief: Thu Dec 24",
+ "date": "2026-12-28",
+ "title": "Daily debrief: Mon Dec 28",
  "sections": [
+  {
+   "heading": "Most important",
+   "items": [
+    {
+     "text": "Nothing urgent today. The one to watch is Google: it closed below its 50-day average (291.44).",
+     "ticker": "GOOGL"
+    }
+   ]
+  },
   {
    "heading": "What happened today",
    "items": [
     {
-     "text": "Market: S&P 500 rose 0.8%, Nasdaq 100 rose 0.5%, Dow rose 0.9%",
+     "text": "Market: S&P 500 fell 0.2%, Nasdaq 100 fell 0.3%, Dow fell 0.1%",
      "ticker": ""
     },
     {
-     "text": "CRM rose 1.9% to 156.65",
-     "ticker": "CRM"
+     "text": "AVGO rose 1.4% to 404.12",
+     "ticker": "AVGO"
     },
     {
-     "text": "V rose 1.5% to 447.44",
-     "ticker": "V"
-    },
-    {
-     "text": "MSFT rose 1.4% to 466.63",
-     "ticker": "MSFT"
-    },
-    {
-     "text": "AMD fell 1.3% to 481.10",
+     "text": "AMD rose 0.6% to 484.13",
      "ticker": "AMD"
+    },
+    {
+     "text": "TSLA fell 2.0% to 385.83",
+     "ticker": "TSLA"
+    },
+    {
+     "text": "NFLX fell 1.5% to 64.60",
+     "ticker": "NFLX"
+    },
+    {
+     "text": "UBER fell 1.3% to 60.87",
+     "ticker": "UBER"
     },
     {
      "text": "No trade alerts today",
@@ -32,8 +45,20 @@
    ]
   },
   {
+   "heading": "What analysts said",
+   "items": []
+  },
+  {
    "heading": "Look out for",
    "items": [
+    {
+     "text": "GOOGL closed below its 50-day average (291.44)",
+     "ticker": "GOOGL"
+    },
+    {
+     "text": "AMD closed back above its 50-day average (483.88)",
+     "ticker": "AMD"
+    },
     {
      "text": "CRM looks oversold (RSI 27), so a bounce is more likely",
      "ticker": "CRM"
@@ -41,26 +66,14 @@
     {
      "text": "V hit a new 52-week high",
      "ticker": "V"
-    },
-    {
-     "text": "AMD closed below its 50-day average (485.44)",
-     "ticker": "AMD"
-    },
-    {
-     "text": "GOOGL closed back above its 50-day average (292.62)",
-     "ticker": "GOOGL"
     }
    ]
   },
   {
-   "heading": "Prepare for Monday",
+   "heading": "Prepare for tomorrow",
    "items": [
     {
-     "text": "The market is closed until Monday, December 28",
-     "ticker": ""
-    },
-    {
-     "text": "Market levels: SPY above 740.47 (today's high) is a sign of strength, below 736.28 (today's low) a sign of weakness",
+     "text": "Market levels: SPY above 739.12 (today's high) is a sign of strength, below 734.78 (today's low) a sign of weakness",
      "ticker": "SPY"
     }
    ]

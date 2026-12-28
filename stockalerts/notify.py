@@ -1,6 +1,8 @@
 """Deliver alerts: phone push (ntfy, free), phone call (Bland AI), text (Twilio) and email (SMTP)."""
+import hashlib
 import json
 import logging
+import re
 import smtplib
 import ssl
 from datetime import datetime
@@ -8,7 +10,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import callprefs, movereason, voices
+from . import callbacks, callprefs, movereason, voices
 from .config import env
 from .pullback import is_pullback
 
@@ -71,7 +73,7 @@ def send_email(subject: str, body: str, to: str | None = None) -> None:
 
 
 def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None,
-              tag: str = "chart_with_upwards_trend") -> None:
+              tag: str = "chart_with_upwards_trend", actions: str = "") -> None:
     """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name.
     Pass topic to send to someone else's ntfy name (app users' price notifications)."""
     topic = topic or env("NTFY_TOPIC")
@@ -83,20 +85,55 @@ def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: s
         headers["Click"] = f"https://finance.yahoo.com/quote/{ticker}"
     if click:
         headers["Click"] = click
+    if actions:
+        headers["Actions"] = actions
     r = requests.post(f"{server}/{topic}", data=body.encode("utf-8"), headers=headers, timeout=30)
     r.raise_for_status()
 
 
 def recent_pushes() -> list[tuple[int, str]]:
     """(time, title) of the notifications ntfy accepted for NTFY_TOPIC. It keeps them for about 12 hours."""
-    topic = env("NTFY_TOPIC")
+    return [(m["time"], m.get("title", "")) for m in recent_messages()]
+
+
+def recent_messages() -> list[dict]:
+    return _messages(env("NTFY_TOPIC"))
+
+
+def _messages(topic: str | None) -> list[dict]:
     if not topic:
         raise RuntimeError("Push not configured: set NTFY_TOPIC")
     server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
     r = requests.get(f"{server}/{topic}/json", params={"poll": "1", "since": "all"}, timeout=30)
     r.raise_for_status()
     messages = [json.loads(line) for line in r.text.splitlines() if line.strip()]
-    return [(m["time"], m.get("title", "")) for m in messages if m.get("event") == "message"]
+    return [m for m in messages if m.get("event") == "message"]
+
+
+def _reply_topic() -> str:
+    """Where button taps go: a second name derived from the private one, so taps don't notify the phone."""
+    return hashlib.sha256(f"replies:{env('NTFY_TOPIC')}".encode()).hexdigest()[:40]
+
+
+def reply_buttons(chain: str, call: bool = True) -> str:
+    """Buttons under a missed-call notification, in ntfy's Actions format."""
+    url = f"{env('NTFY_SERVER', 'https://ntfy.sh').rstrip('/')}/{_reply_topic()}"
+    choices = [("Got it", "ok")] + ([("Call me now", "0"), ("Call in 1 hour", "60")] if call else [])
+    return "; ".join(f"http, {label}, {url}, method=POST, body={chain} {word}, clear=true" for label, word in choices)
+
+
+def latest_reply(chain: str, after: datetime) -> tuple[str, datetime] | None:
+    """The last button tapped for this alert since `after`: ("ok" or minutes to wait, when)."""
+    if not env("NTFY_TOPIC"):
+        return None
+    try:
+        messages = _messages(_reply_topic())
+    except Exception as e:      # an unreadable reply must not stop the callback
+        log.warning("could not read notification replies: %s", type(e).__name__)
+        return None
+    found = [(m["message"].split()[1], datetime.fromtimestamp(m["time"], after.tzinfo)) for m in messages
+             if re.fullmatch(rf"{re.escape(chain)} (ok|0|60)", m.get("message", "")) and m["time"] >= after.timestamp()]
+    return found[-1] if found else None
 
 
 def normalize_phone(raw: str) -> str:
@@ -113,10 +150,12 @@ def normalize_phone(raw: str) -> str:
 
 
 def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert",
-               at: datetime | None = None, prefs: callprefs.CallPrefs | None = None) -> None:
+               at: datetime | None = None, meta: dict | None = None, leave_message: bool = True,
+               prefs: callprefs.CallPrefs | None = None) -> str | None:
     """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain.
     With `at` (a time with a zone), Bland holds the call and places it then.
-    `prefs` is what the person being called chose."""
+    With `meta`, a missed call is followed up (see callbacks.py). `prefs` is what the person being
+    called chose. Returns Bland's ID for the call."""
     prefs = prefs or callprefs.owner()
     key, to = env("BLAND_API_KEY"), env("ALERT_PHONE_TO")
     if not (key and to):
@@ -147,6 +186,11 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     }
     if voice.sound:
         payload["voice"] = voice.sound
+    if not leave_message:
+        payload["voicemail"] = {"action": "hangup"}
+    if meta:
+        payload["metadata"] = meta
+        payload["task"] = callbacks.offer(cfg) + payload["task"]
     if at:
         payload["start_time"] = at.strftime("%Y-%m-%d %H:%M:%S %:z")
     if env("BLAND_FROM"):
@@ -157,6 +201,26 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         raise RuntimeError(f"Bland returned {r.status_code}: {r.text[:500]}")
     if r.json().get("status") != "success":
         raise RuntimeError(f"Bland refused the call: {r.json().get('message')}")
+    if meta:
+        to_follow.append(meta["chain"])
+    return r.json().get("call_id")
+
+
+to_follow: list[str] = []       # alert calls placed by this process that callbacks.py should watch
+
+
+def list_calls(since: datetime) -> list[dict]:
+    r = requests.get("https://api.bland.ai/v1/calls", params={"start_date": since.isoformat(timespec="seconds"), "limit": 200},
+                     headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
+    r.raise_for_status()
+    return r.json().get("calls") or []
+
+
+def get_call(call_id: str) -> dict:
+    r = requests.get(f"https://api.bland.ai/v1/calls/{call_id}",
+                     headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
+    r.raise_for_status()
+    return r.json()
 
 
 def public_voices() -> list[dict]:
@@ -179,7 +243,8 @@ def cancel_call(call_id: str) -> None:
 def send_call(alert, body: str, cfg: dict | None = None, move: movereason.MoveReason | None = None) -> None:
     move = move or movereason.MoveReason()
     spoken = voices.trade_opening(alert, move.spoken, voices.current(cfg).style)
-    place_call(spoken, "\n\n".join(p for p in (body, move.details) if p), cfg)
+    details = "\n\n".join(p for p in (body, move.details) if p)
+    place_call(spoken, details, cfg, meta=callbacks.first_call(callbacks.trade_meta(alert, details), cfg))
 
 
 def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float | None = None) -> list[str]:
@@ -194,8 +259,9 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
     if cfg["alerts"].get("call"):
         try:
             move = movereason.explain(ticker, price) if price is not None else movereason.MoveReason()
-            place_call(" ".join(p for p in (text, move.spoken) if p),
-                       "\n\n".join(p for p in (text, move.details) if p), cfg)
+            details = "\n\n".join(p for p in (text, move.details) if p)
+            meta = callbacks.first_call(callbacks.price_meta(ticker, price, details), cfg) if price is not None else None
+            place_call(" ".join(p for p in (text, move.spoken) if p), details, cfg, meta=meta)
             sent.append("call")
         except Exception as e:
             log.error("call failed for %s: %s", ticker, e)
