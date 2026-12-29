@@ -1,7 +1,7 @@
 """What one person chose for their calls. Saved with their account as user_data.call_prefs.
 
 Keys: name (text), voice (one of call_voices in config.yaml), and openings, analysts and questions (true or false).
-Openings and analysts shape the daily report call; name, voice and questions apply to every call.
+Also speed (normal or slow). Openings and analysts shape the daily report call; the rest apply to every call.
 """
 import re
 from dataclasses import dataclass
@@ -16,6 +16,7 @@ class CallPrefs:
     openings: bool = True       # act out a cheer or an alarm on big days
     analysts: bool = True       # say what analysts changed
     questions: bool = True      # end with "Any questions?"
+    speed: str | None = None    # "normal" or "slow"; None uses alerts.call_speed. A request on a call beats it (callspeed.py)
 
     def greet(self, spoken: str) -> str:
         """'quick stock alert.' -> 'Hey Sam, quick stock alert.' A voice direction like [say loudly] stays in front."""
@@ -35,7 +36,8 @@ def read(saved: dict | None, voices=()) -> CallPrefs:
     saved = saved if isinstance(saved, dict) else {}
     voice = str(saved.get("voice") or "").lower()
     flags = {k: saved[k] for k in ("openings", "analysts", "questions") if isinstance(saved.get(k), bool)}
-    return CallPrefs(clean_name(saved.get("name")), voice if voice in {str(v).lower() for v in voices} else None, **flags)
+    return CallPrefs(clean_name(saved.get("name")), voice if voice in {str(v).lower() for v in voices} else None,
+                     speed=saved["speed"] if saved.get("speed") in ("normal", "slow") else None, **flags)
 
 
 def owner() -> CallPrefs:

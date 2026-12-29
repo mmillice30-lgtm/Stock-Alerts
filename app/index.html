@@ -134,6 +134,11 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
 <main class="wrap">
   <div id="help" class="help" hidden></div>
   <div id="status">Loading your alerts…</div>
+  <div id="speedrow" hidden><div class="bar"><h2 style="font-size:15px">Call speed</h2>
+    <div class="tabs" id="speedopts" role="group" aria-label="Call speed">
+      <button type="button" data-speed="normal">Normal</button><button type="button" data-speed="slow">Slow</button>
+    </div>
+  </div></div>
   <details id="debrief" open hidden><summary></summary><div class="cols"></div></details>
   <details id="ratings" open hidden><summary>Stock ratings</summary>
     <p class="note" id="rnote"></p>
@@ -277,7 +282,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
 let stocks = [], notifyTopic = "", phone = "", level = "", callOk = false, callOkAt = null;
-const CALL_DEFAULTS = { name: "", voice: "casual", openings: true, analysts: true, questions: true };
+const CALL_DEFAULTS = { name: "", voice: "casual", openings: true, analysts: true, questions: true, speed: "normal" };
 let callPrefs = { ...CALL_DEFAULTS };
 const XKEY = "tradelog.level.v1", STYKEY = "tradelog.style.v1";
 let tstyle = "";
@@ -529,6 +534,7 @@ function manualCard(t){
 }
 
 function render(){
+  drawSpeed();
   drawDebrief();
   drawRatings();
   const closed = trades.map(pnl).filter(Boolean);
@@ -645,9 +651,19 @@ $("themeopts").addEventListener("click", e => {
   if (m === "system") delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = m;
   drawTheme();
 });
+function drawSpeed(){
+  $("speedrow").hidden = !(CLOUD && session && phone && callOk);
+  document.querySelectorAll("[data-speed]").forEach(b => b.setAttribute("aria-pressed", b.dataset.speed === (callPrefs.speed || "normal")));
+}
+$("speedopts").addEventListener("click", async e => {
+  const b = e.target.closest("[data-speed]"); if (!b) return;
+  const before = callPrefs.speed;
+  callPrefs = { ...callPrefs, speed: b.dataset.speed }; drawSpeed();
+  try { await persist(); } catch (err){ callPrefs = { ...callPrefs, speed: before }; drawSpeed(); $("status").textContent = "Couldn't save the call speed: " + err.message; }
+});
 async function saveCallPrefs(){
   callPrefs = { name: $("cp_name").value.replace(/[^\p{L} '\u2019-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 30), voice: $("cp_voice").value,
-    openings: $("cp_openings").checked, analysts: $("cp_analysts").checked, questions: $("cp_questions").checked };
+    openings: $("cp_openings").checked, analysts: $("cp_analysts").checked, questions: $("cp_questions").checked, speed: callPrefs.speed };
   try { await persist(); } catch {}
 }
 ["cp_voice", "cp_openings", "cp_analysts", "cp_questions", "cp_name"].forEach(id => $(id).addEventListener("change", saveCallPrefs));

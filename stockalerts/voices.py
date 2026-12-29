@@ -122,9 +122,11 @@ def problems(cfg: dict | None) -> list[str]:
     return _resolve(cfg)[1]
 
 
-def paced(text: str) -> str:
-    """Slow the reading down with a longer pause after each sentence. Bland has no speed setting."""
-    return re.sub(r"(?<=[.!?]) (?=[A-Z])", " … ", text)
+def paced(text: str, slow: bool = False) -> str:
+    """Slow the reading down with a longer pause after each sentence. Bland has no speed setting.
+    `slow` also pauses after every comma and colon."""
+    text = re.sub(r"(?<=[.!?]) (?=[A-Z])", " … ", text)
+    return re.sub(r"(?<=[,;:]) (?!…)", " … ", text) if slow else text
 
 
 def trade_opening(a, move_spoken: str, style: str) -> str:

@@ -282,10 +282,10 @@ def test_alert_calls_carry_the_alert(cfg, monkeypatch):
     monkeypatch.setattr(notify, "to_follow", [])
     meta = cb.first_call(cb.trade_meta(ALERT, "d"), cfg)
     assert notify.place_call("Hi", "d", cfg, meta=meta, leave_message=False) == "x"
-    assert sent[0]["metadata"] == meta and sent[0]["voicemail"] == {"action": "hangup"}
+    assert sent[0]["metadata"].items() >= meta.items() and sent[0]["voicemail"] == {"action": "hangup"}
     assert "When should I call you back?" in sent[0]["task"]
     assert notify.to_follow == [meta["chain"]]
     notify.place_call("Report", "d", cfg, kind="debrief")
-    assert "metadata" not in sent[1] and "call you back" not in sent[1]["task"]
+    assert "app" not in sent[1]["metadata"] and "call you back" not in sent[1]["task"]
     cfg["callbacks"]["enabled"] = False
     assert cb.first_call(cb.trade_meta(ALERT, "d"), cfg) is None

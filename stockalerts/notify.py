@@ -10,7 +10,7 @@ from email.message import EmailMessage
 
 import requests
 
-from . import callbacks, callprefs, movereason, voices
+from . import callbacks, callprefs, callspeed, movereason, voices
 from .config import env
 from .pullback import is_pullback
 
@@ -162,9 +162,13 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
     voice = voices.current(cfg, kind, prefs.voice)
     spoken = prefs.greet(spoken)    # here, so no kind of call can miss it
+    saved = prefs.speed or callspeed.clean(((cfg or {}).get("alerts") or {}).get("call_speed")) or "normal"
+    speed, speed_meta = callspeed.choose(saved, normalize_phone(to))
+    slow = speed == "slow"
     task = (
         voice.instructions
         + "Speak clearly and unhurried: short sentences, one number at a time, a pause between points. "
+        + (callspeed.SLOWLY if slow else "") + callspeed.OFFER
         + f"You open by reading the {kind}{' and asking if they have any questions' if prefs.questions else ''}. "
         "If they ask something, answer in a sentence or two, "
         "and ask if there is anything else. When they are done, say a short goodbye and end the call. "
@@ -179,21 +183,22 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     payload = {
         "phone_number": normalize_phone(to),
         "task": task,
-        "first_sentence": voices.paced(f"{spoken} Any questions?" if prefs.questions else spoken),
+        "first_sentence": voices.paced(f"{spoken} Any questions?" if prefs.questions else spoken, slow),
         "background_track": "none",     # left out, Bland plays quiet phone static behind the voice
-        "max_duration": voice.max_minutes,
+        "max_duration": voice.max_minutes + (2 if slow else 0),
         # 0-4. At Bland's default of 2 a "hello?" stops an alert mid-sentence; at 1 a person can still cut in to
         # say they're busy. The daily report uses 0: it finishes over background talk, then listens.
         "interruptibility": 0 if kind == "debrief" else 1,
-        "voicemail": {"action": "leave_message", "message": voices.paced(spoken)},    # no question: nobody is there to answer
+        "voicemail": {"action": "leave_message", "message": voices.paced(spoken, slow)},    # no question: nobody is there to answer
     }
     if voice.sound:
         payload["voice"] = voice.sound
     if not leave_message:
         payload["voicemail"] = {"action": "hangup"}
     if meta:
-        payload["metadata"] = meta
         payload["task"] = callbacks.offer(cfg) + payload["task"]
+    if meta or speed_meta:
+        payload["metadata"] = {**(meta or {}), **speed_meta}
     if at:
         payload["start_time"] = at.strftime("%Y-%m-%d %H:%M:%S %:z")
     if env("BLAND_FROM"):
@@ -212,8 +217,10 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
 to_follow: list[str] = []       # alert calls placed by this process that callbacks.py should watch
 
 
-def list_calls(since: datetime) -> list[dict]:
-    r = requests.get("https://api.bland.ai/v1/calls", params={"start_date": since.isoformat(timespec="seconds"), "limit": 200},
+def list_calls(since: datetime, to: str | None = None) -> list[dict]:
+    """The newest calls since then, at most 200, without their transcripts. `to` keeps only one phone's."""
+    params = {"start_date": since.isoformat(timespec="seconds"), "limit": 200, **({"to_number": to} if to else {})}
+    r = requests.get("https://api.bland.ai/v1/calls", params=params,
                      headers={"authorization": env("BLAND_API_KEY") or ""}, timeout=30)
     r.raise_for_status()
     return r.json().get("calls") or []
