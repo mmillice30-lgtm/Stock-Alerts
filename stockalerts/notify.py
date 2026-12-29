@@ -152,7 +152,7 @@ def normalize_phone(raw: str) -> str:
 def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "alert",
                at: datetime | None = None, meta: dict | None = None, leave_message: bool = True,
                prefs: callprefs.CallPrefs | None = None) -> str | None:
-    """Phone call through Bland AI. `spoken` is the opening line; `details` is what the voice can explain.
+    """Phone call through Bland AI. `spoken` is the opening line, said after "Hey, <name>,"; `details` is what the voice can explain.
     With `at` (a time with a zone), Bland holds the call and places it then.
     With `meta`, a missed call is followed up (see callbacks.py). `prefs` is what the person being
     called chose. Returns Bland's ID for the call."""
@@ -161,6 +161,7 @@ def place_call(spoken: str, details: str, cfg: dict | None = None, kind: str = "
     if not (key and to):
         raise RuntimeError("Calls not configured: set BLAND_API_KEY and ALERT_PHONE_TO")
     voice = voices.current(cfg, kind, prefs.voice)
+    spoken = prefs.greet(spoken)    # here, so no kind of call can miss it
     task = (
         voice.instructions
         + "Speak clearly and unhurried: short sentences, one number at a time, a pause between points. "
@@ -264,7 +265,8 @@ def deliver_message(title: str, text: str, ticker: str, cfg: dict, price: float 
             move = movereason.explain(ticker, price) if price is not None else movereason.MoveReason()
             details = "\n\n".join(p for p in (text, move.details) if p)
             meta = callbacks.first_call(callbacks.price_meta(ticker, price, details), cfg) if price is not None else None
-            place_call(" ".join(p for p in (text, move.said(voices.current(cfg).wording)) if p), details, cfg, meta=meta)
+            said = text[:1].lower() + text[1:] if text.startswith("Price alert") else text     # follows "Hey, <name>,"
+            place_call(" ".join(p for p in (said, move.said(voices.current(cfg).wording)) if p), details, cfg, meta=meta)
             sent.append("call")
         except Exception as e:
             log.error("call failed for %s: %s", ticker, e)

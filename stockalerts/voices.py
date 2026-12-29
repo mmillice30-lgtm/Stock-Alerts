@@ -128,7 +128,7 @@ def paced(text: str) -> str:
 
 
 def trade_opening(a, move_spoken: str, style: str) -> str:
-    """What the caller says first about a trade alert."""
+    """What the caller says first about a trade alert, right after "Hey, <name>," (added by notify.place_call)."""
     text = {"casual": _casual, "semi-casual": _semi_casual, "professional": _professional}[style](a)
     return " ".join(p for p in (*text, move_spoken) if p)
 
@@ -153,7 +153,7 @@ def _casual(a) -> list[str]:
     else:
         idea, stop = "looks like it could fall, so it's a possible short", "climbs to"
     return [
-        f"Hey, quick stock alert. {_who(a)} {idea} around {dollars(a.entry)}.",
+        f"quick stock alert. {_who(a)} {idea} around {dollars(a.entry)}.",
         f"If it {stop} {dollars(a.stop)}, that's when to get out. The goal is {dollars(a.target)}.",
         _rating(a) or f"The app scores this one {a.confidence:.0f} out of 100.",
         movereason.plain_signals(a.reason),
@@ -177,7 +177,7 @@ def _semi_casual(a) -> list[str]:
     tech, fund = _readings(a)
     tech = tech.replace("VWAP", "VWAP, the day's average price", 1)
     return [
-        f"Hey, stock alert on {_who(a)}, and here's the full picture. It's a {idea}, on this setup: {a.setup}.",
+        f"stock alert on {_who(a)}, and here's the full picture. It's a {idea}, on this setup: {a.setup}.",
         f"Entry is around {a.entry:.2f}. If it {stop} {a.stop:.2f}, that's the point to get out. The goal is {a.target:.2f}.",
         f"You'd be risking {risk:.2f} points a share, or {risk / a.entry:.1%}{reward}.",
         _rating(a) or f"The app scores it {a.confidence:.0f} out of 100: {a.technical_score:.0f} for the chart "
@@ -192,7 +192,7 @@ def _professional(a) -> list[str]:
     ratio = f", reward to risk {abs(a.target - a.entry) / risk:.1f} to 1" if risk else ""
     tech, fund = _readings(a)
     return [
-        f"Trade alert. {a.direction.capitalize()} {_who(a)}, {a.setup}.",
+        f"trade alert. {a.direction.capitalize()} {_who(a)}, {a.setup}.",
         f"Entry {a.entry:.2f}, stop {a.stop:.2f}, target {a.target:.2f}.",
         f"Risk is {risk:.2f} points per share, {risk / a.entry:.1%}{ratio}.",
         _rating(a) or f"Confidence {a.confidence:.0f}: technical {a.technical_score:.0f}, fundamental {a.fundamental_score:.0f}.",

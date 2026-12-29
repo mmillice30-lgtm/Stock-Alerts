@@ -124,16 +124,16 @@ def _say_names(item: Item) -> str:
 
 
 def opening(lead: Item, prefs: CallPrefs) -> str:
-    """The first words of a call. Bland can't play sound clips, so the voice acts out the
-    celebration or the alarm; the bracketed tags are Bland's own voice directions."""
-    who = f"{prefs.name}, " if prefs.name else ""
+    """The first words of a call, after the "Hey, <name>," that notify.place_call adds.
+    Bland can't play sound clips, so the voice acts out the celebration or the alarm; the bracketed tags are
+    Bland's own voice directions."""
     text = lead.text.removeprefix("Important: ")
     text = text[0].upper() + text[1:]
     if prefs.openings and lead.mood == "up":
-        return f"[say excitedly] Woohoo! {who}good news! {text}"
+        return f"[say excitedly] good news! Woohoo! {text}"
     if prefs.openings and lead.mood == "down":
-        return f"[say loudly] Alert! Alert! {who}heads up. [say confidently] {text}"
-    return f"[say confidently] {who or 'Hey, '}{text[0].lower() + text[1:] if text.startswith('Watch ') else text}"
+        return f"[say loudly] heads up! Alert! Alert! [say confidently] {text}"
+    return f"[say confidently] {text[0].lower() + text[1:] if text.startswith('Watch ') else text}"
 
 
 @dataclass
@@ -178,7 +178,8 @@ class Debrief:
         """What a call reads out: the most important thing first, then a short summary.
         A recap skips what happened and covers only what's ahead. `how` is the voice's wording."""
         prefs = prefs or callprefs.owner()
-        parts = [f"Your quick recap for {self.next_label}." if recap else f"Your market report for {self.day:%A}."]
+        your = "Your" if self.lead else "your"      # with no lead, this follows "Hey, <name>,"
+        parts = [f"{your} quick recap for {self.next_label}." if recap else f"{your} market report for {self.day:%A}."]
         if self.lead:
             parts.insert(0, opening(self.lead.said(how), prefs))
         for head, items in self.sections(prefs.analysts)[1 if recap else 0:]:

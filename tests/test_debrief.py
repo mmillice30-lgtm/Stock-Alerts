@@ -208,7 +208,7 @@ def test_call_opens_with_what_matters_most(cfg):
     assert said.index("UPP rose 5.0%") < said.index("S&P 500")
     calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
     quiet = make(cfg, daily=calm).spoken()
-    assert quiet.startswith("[say confidently] Hey, watch ") and " tomorrow. It " in quiet
+    assert quiet.startswith("[say confidently] watch ") and " tomorrow. It " in quiet
     assert "Nothing else looks urgent" in quiet and "Important" not in quiet
     due = make(cfg, daily=calm, get_earnings=lambda t: [date(2026, 12, 23)] if t == "FLT" else [])
     assert "FLT is due to report earnings tomorrow" in due.spoken()
@@ -248,13 +248,12 @@ def test_replacement_is_not_placed_unless_the_old_call_was_cancelled(cfg, monkey
     assert len(placed) == 1
 
 
-def test_opening_celebrates_or_warns_and_uses_the_name(cfg, monkeypatch):
-    monkeypatch.setenv("CALL_NAME", "Sam")
+def test_opening_celebrates_or_warns(cfg):
     calm = {**DAILY, "UPP": bars(0.01), "DWN": bars(-0.01)}
-    assert make(cfg).spoken().startswith("[say excitedly] Woohoo! Sam, good news! UPP rose 5.0%")
+    assert make(cfg).spoken().startswith("[say excitedly] good news! Woohoo! UPP rose 5.0%")
     crash = {**calm, "DWN": bars(-0.06)}
-    assert make(cfg, daily=crash).spoken().startswith("[say loudly] Alert! Alert! Sam, heads up.")
-    assert make(cfg, daily=calm).spoken().startswith("[say confidently] Sam, watch ")
+    assert make(cfg, daily=crash).spoken().startswith("[say loudly] heads up! Alert! Alert! [say confidently] ")
+    assert make(cfg, daily=calm).spoken().startswith("[say confidently] watch ")
     assert "[say" not in make(cfg).text()
 
 
@@ -303,9 +302,9 @@ def test_each_person_chooses_how_their_call_sounds(cfg, monkeypatch):
         "buy": 9, "hold": 2, "sell": 1}}}},
         get_analysts=lambda t, since: [__import__("types").SimpleNamespace(
             firm="Acme", action="upgrade", new_rating="Buy", old_target=None, new_target=None)])
-    assert "What analysts said" in d.spoken() and "Owner, good news" in d.spoken()
+    assert "What analysts said" in d.spoken() and "good news" in d.spoken()
     said = d.spoken(prefs=quiet)
-    assert "Ana, " in said and "Owner" not in said and "Woohoo" not in said and "nalyst" not in said
+    assert quiet.greet(said).startswith("[say confidently] Hey Ana, ") and "Woohoo" not in said and "nalyst" not in said
     assert "9 say buy" in d.details() and "nalyst" not in d.details(analysts=False)
 
 

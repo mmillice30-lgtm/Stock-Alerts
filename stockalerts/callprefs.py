@@ -1,7 +1,7 @@
 """What one person chose for their calls. Saved with their account as user_data.call_prefs.
 
 Keys: name (text), voice (one of call_voices in config.yaml), and openings, analysts and questions (true or false).
-Name, openings and analysts shape the daily report call; voice and questions apply to every call.
+Openings and analysts shape the daily report call; name, voice and questions apply to every call.
 """
 import re
 from dataclasses import dataclass
@@ -11,11 +11,16 @@ from .config import env
 
 @dataclass
 class CallPrefs:
-    name: str = ""              # said at the start of the call
+    name: str = ""              # said at the start of every call
     voice: str | None = None    # None uses alerts.call_voice
     openings: bool = True       # act out a cheer or an alarm on big days
     analysts: bool = True       # say what analysts changed
     questions: bool = True      # end with "Any questions?"
+
+    def greet(self, spoken: str) -> str:
+        """'quick stock alert.' -> 'Hey Sam, quick stock alert.' A voice direction like [say loudly] stays in front."""
+        tag, words = re.match(r"((?:\[[^\]]*\] ?)?)(.*)", spoken, re.S).groups()
+        return f"{tag}Hey{' ' + self.name if self.name else ''}, {words}"
 
 
 def clean_name(value) -> str:

@@ -300,7 +300,7 @@ def test_failed_lookups_do_not_stop_the_call(monkeypatch, cfg):
     monkeypatch.setattr(notify, "place_call", lambda spoken, details, cfg, **k: said.append(spoken))
     cfg["alerts"].update(push=False, call=True)
     assert notify.deliver_message("t", "Price alert. TSLA is at 179.00.", "TSLA", cfg, 179.0) == ["call"]
-    assert said == ["Price alert. TSLA is at 179.00. I couldn't check the news."]
+    assert said == ["price alert. TSLA is at 179.00. I couldn't check the news."]
     monkeypatch.setattr(data, "fundamentals", boom)
     assert notify.deliver_message("t", "Price alert.", "TSLA", cfg, 179.0) == ["call"]
 
@@ -315,7 +315,7 @@ def test_trade_call_says_why(monkeypatch, cfg):
     assert notify.deliver(a, cfg) == ["call"]
     spoken, details = said[0]
     print(spoken)
-    assert spoken.startswith("Hey, quick stock alert. ABC looks like a possible buy") and spoken.endswith("ABC rose from $98 to $100 today.")
+    assert spoken.startswith("quick stock alert. ABC looks like a possible buy") and spoken.endswith("ABC rose from $98 to $100 today.")
     assert "Why this alert: " in spoken and "sales are growing" in spoken
     assert details.endswith("Background.")
 
@@ -357,7 +357,7 @@ def test_professional_short(cfg):
     from stockalerts import voices
     cfg["signals"]["allow_shorts"] = True
     a = strategy.evaluate("ABC", make_bars(today_trend=-0.0004), make_daily(-0.001), WEAK_INFO, cfg)
-    assert voices.trade_opening(a, "", "professional").startswith("Trade alert. Short ABC")
+    assert voices.trade_opening(a, "", "professional").startswith("trade alert. Short ABC")
     assert "possible short" in voices.trade_opening(a, "", "casual")
 
 
@@ -416,8 +416,8 @@ def test_calls_are_clear_and_unhurried(cfg, bland):
     notify.place_call("Entry 99.78, stop 99.48. The goal is 100.38. Done!", "body", cfg)
     call = bland[0]
     assert call["background_track"] == "none"      # Bland adds phone static by default
-    assert call["first_sentence"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done! … Any questions?"
-    assert call["voicemail"]["message"] == "Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
+    assert call["first_sentence"] == "Hey, Entry 99.78, stop 99.48. … The goal is 100.38. … Done! … Any questions?"
+    assert call["voicemail"]["message"] == "Hey, Entry 99.78, stop 99.48. … The goal is 100.38. … Done!"
     assert "never guess" in call["task"] and "what to buy, sell or hold" in call["task"]
     assert "unhurried" in call["task"]
     assert call["interruptibility"] == 1           # a "hello?" shouldn't cut the alert off
@@ -486,3 +486,46 @@ def test_a_persons_own_voice_and_questions_win(cfg, bland, monkeypatch):
     monkeypatch.setenv("CALL_VOICE", "casual")
     notify.place_call("Hi. Bye.", "body", cfg, prefs=callprefs.CallPrefs(voice="professional", questions=False))
     assert bland[0]["voice"] == "Matthew" and "Any questions?" not in bland[0]["first_sentence"]
+
+
+@pytest.mark.parametrize("name, hey", [("Sam", "Hey Sam, "), ("", "Hey, ")])
+def test_every_call_opens_with_the_persons_name(cfg, bland, monkeypatch, name, hey):
+    from datetime import datetime
+    from stockalerts import callbacks, callprefs, data, debrief, movereason
+    monkeypatch.setenv("CALL_NAME", name)
+    monkeypatch.setattr(movereason, "explain", lambda t, p: movereason.MoveReason())
+    cfg["alerts"].update(push=False, call=True)
+    a = strategy.evaluate("ABC", make_bars(), make_daily(), STRONG_INFO, cfg)
+    want = []
+    for style, words in (("casual", "quick stock alert."), ("semi-casual", "stock alert on"), ("professional", "trade alert.")):
+        cfg["alerts"]["call_voice"] = style
+        notify.send_call(a, "body", cfg)
+        want.append(hey + words)
+    notify.deliver_message("t", "Price alert. TSLA is at $179.", "TSLA", cfg, 179.0)
+    want.append(hey + "price alert. … TSLA")
+    now = datetime(2026, 12, 29, 12, 0, tzinfo=data.NY)
+    follower = callbacks.Follower(cfg)
+    monkeypatch.setattr(follower, "_update", lambda meta, now: callbacks.Update(True, "t", "Still alive."))
+    meta = callbacks.first_call(callbacks.trade_meta(a, "d"), cfg)
+    for asked, words in ((True, "calling you back"), (False, "trying you again")):
+        assert follower._call(meta, asked, now)
+        want.append(hey + words)
+    for mood, tag, words in (("up", "[say excitedly] ", "good news!"), ("down", "[say loudly] ", "heads up!"),
+                             ("", "[say confidently] ", "watch AMD")):
+        lead = debrief.Item("Watch AMD tomorrow.", mood=mood)
+        notify.place_call(debrief.opening(lead, callprefs.owner()), "d", cfg, kind="debrief")
+        want.append(tag + hey + words)
+    empty = debrief.Debrief(now.date(), now.date())
+    notify.place_call(empty.spoken(), "d", cfg, kind="debrief")
+    want.append(hey + "your market report")
+    assert len(bland) == len(want)
+    for call, start in zip(bland, want):
+        assert call["first_sentence"].startswith(start), call["first_sentence"]
+        if call["voicemail"]["action"] == "leave_message":
+            assert call["voicemail"]["message"].startswith(start)
+
+
+def test_callbacks_workflow_knows_the_name():
+    from stockalerts.config import ROOT
+    for wf in ("scan", "debrief", "callbacks"):
+        assert "secrets.CALL_NAME" in (ROOT / f".github/workflows/{wf}.yml").read_text()
