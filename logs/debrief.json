@@ -1,13 +1,13 @@
 {
- "date": "2026-12-28",
- "title": "Daily debrief: Mon Dec 28",
+ "date": "2026-12-29",
+ "title": "Daily debrief: Tue Dec 29",
  "sections": [
   {
    "heading": "Most important",
    "items": [
     {
-     "text": "Nothing urgent today. The one to watch is Google: it closed below its 50-day average (291.44).",
-     "ticker": "GOOGL"
+     "text": "Watch AMD tomorrow. It fell 1.5% today to 476.95, and it closed below its 50-day average (482.85). Nothing else looks urgent.",
+     "ticker": "AMD"
     }
    ]
   },
@@ -15,28 +15,20 @@
    "heading": "What happened today",
    "items": [
     {
-     "text": "Market: S&P 500 fell 0.2%, Nasdaq 100 fell 0.3%, Dow fell 0.1%",
+     "text": "Market: S&P 500 fell 0.3%, Nasdaq 100 fell 0.6%, Dow fell 0.1%",
      "ticker": ""
     },
     {
-     "text": "AVGO rose 1.4% to 404.12",
-     "ticker": "AVGO"
+     "text": "UBER fell 3.3% to 58.88",
+     "ticker": "UBER"
     },
     {
-     "text": "AMD rose 0.6% to 484.13",
-     "ticker": "AMD"
-    },
-    {
-     "text": "TSLA fell 2.0% to 385.83",
-     "ticker": "TSLA"
-    },
-    {
-     "text": "NFLX fell 1.5% to 64.60",
+     "text": "NFLX fell 2.4% to 63.03. Possible reason, from TIKR: Netflix Fell 31% Because They \u201cJust Don\u2019t Have the Shows,\u201d per Josh Brown.",
      "ticker": "NFLX"
     },
     {
-     "text": "UBER fell 1.3% to 60.87",
-     "ticker": "UBER"
+     "text": "GOOGL fell 1.6% to 285.55",
+     "ticker": "GOOGL"
     },
     {
      "text": "No trade alerts today",
@@ -52,20 +44,16 @@
    "heading": "Look out for",
    "items": [
     {
-     "text": "GOOGL closed below its 50-day average (291.44)",
-     "ticker": "GOOGL"
+     "text": "AMD closed below its 50-day average (482.85)",
+     "ticker": "AMD"
     },
     {
-     "text": "AMD closed back above its 50-day average (483.88)",
-     "ticker": "AMD"
+     "text": "COST closed back above its 50-day average (1055.37)",
+     "ticker": "COST"
     },
     {
      "text": "CRM looks oversold (RSI 27), so a bounce is more likely",
      "ticker": "CRM"
-    },
-    {
-     "text": "V hit a new 52-week high",
-     "ticker": "V"
     }
    ]
   },
@@ -73,7 +61,7 @@
    "heading": "Prepare for tomorrow",
    "items": [
     {
-     "text": "Market levels: SPY above 739.12 (today's high) is a sign of strength, below 734.78 (today's low) a sign of weakness",
+     "text": "Market levels: SPY above 738.67 (today's high) is a sign of strength, below 734.55 (today's low) a sign of weakness",
      "ticker": "SPY"
     }
    ]
