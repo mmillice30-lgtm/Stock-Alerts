@@ -72,11 +72,11 @@ def send_email(subject: str, body: str, to: str | None = None) -> None:
             s.send_message(msg)
 
 
-def send_push(title: str, body: str, ticker: str = "", click: str = "", topic: str | None = None,
+def send_push(title: str, body: str, ticker: str = "", click: str = "",
               tag: str = "chart_with_upwards_trend", actions: str = "") -> None:
     """Phone push notification through ntfy (free app, no account). NTFY_TOPIC is a private, hard-to-guess name.
-    Pass topic to send to someone else's ntfy name (app users' price notifications)."""
-    topic = topic or env("NTFY_TOPIC")
+    Only the app owner gets these. App users' notifications come from the app itself (webpush.py)."""
+    topic = env("NTFY_TOPIC")
     if not topic:
         raise RuntimeError("Push not configured: set NTFY_TOPIC")
     server = env("NTFY_SERVER", "https://ntfy.sh").rstrip("/")

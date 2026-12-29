@@ -12,23 +12,23 @@ def _alert(t):
 
 
 ROWS = [
-    {"user_id": "d", "notify_topic": "dt", "style": "day", "stocks": [{"ticker": "AAPL"}, {"ticker": "NVDA"}]},
-    {"user_id": "l", "notify_topic": "lt", "style": "long", "stocks": [{"ticker": "AAPL"}]},
+    {"user_id": "d", "push_subs": [{}], "style": "day", "stocks": [{"ticker": "AAPL"}, {"ticker": "NVDA"}]},
+    {"user_id": "l", "push_subs": [{}], "style": "long", "stocks": [{"ticker": "AAPL"}]},
 ]
 
 
 def test_day_traders_get_alerts_and_big_moves_long_term_get_nothing_intraday():
     moves = {"AAPL": (100.0, 101.0), "NVDA": (100.0, 95.5)}
     pushes, updates = userstyle.intraday_pushes(ROWS, [_alert("AAPL")], moves.get, "2026-12-23", 3.0)
-    topics = {p[0] for p in pushes}
-    assert topics == {"dt"}
+    people = {p[0]["user_id"] for p in pushes}
+    assert people == {"d"}
     titles = [p[1] for p in pushes]
     assert any("possible buy" in t for t in titles) and any("down 4.5%" in t for t in titles)
     assert updates["d"][1]["moveDay"] == "2026-12-23"
 
 
 def test_big_move_only_once_a_day():
-    rows = [{"user_id": "d", "notify_topic": "dt", "style": "day", "stocks": [{"ticker": "NVDA", "moveDay": "2026-12-23"}]}]
+    rows = [{"user_id": "d", "push_subs": [{}], "style": "day", "stocks": [{"ticker": "NVDA", "moveDay": "2026-12-23"}]}]
     pushes, _ = userstyle.intraday_pushes(rows, [], lambda t: (100.0, 90.0), "2026-12-23")
     assert pushes == []
 

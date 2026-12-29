@@ -430,7 +430,7 @@ def test_user_price_notifications(monkeypatch):
     from stockalerts import userprices as up
     monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "svc")
-    rows = [{"user_id": "u1", "notify_topic": "t1", "stocks": [
+    rows = [{"user_id": "u1", "push_subs": [{}], "stocks": [
         {"ticker": "AAPL", "alertPrice": 250, "alertDir": "above", "alertFired": False},
         {"ticker": "TSLA", "alertPrice": 180, "alertDir": "below", "alertFired": False},
         {"ticker": "NVDA", "alertPrice": 100, "alertDir": "above", "alertFired": True},
@@ -440,8 +440,8 @@ def test_user_price_notifications(monkeypatch):
     monkeypatch.setattr(up, "save_stocks", lambda uid, st: saved.update({uid: st}))
     prices = {"AAPL": 251.0, "TSLA": 200.0, "NVDA": 150.0}
     now = pd.Timestamp("2026-12-22 11:00").to_pydatetime()
-    n = up.check(prices.get, lambda topic, title, body, t: pushes.append((topic, t)), now)
-    assert n == 1 and pushes == [("t1", "AAPL")]
+    n = up.check(prices.get, lambda row, title, body, t: pushes.append((row["user_id"], t)), now)
+    assert n == 1 and pushes == [("u1", "AAPL")]
     assert saved["u1"][0]["alertFired"] is True and saved["u1"][0]["firedPrice"] == 251.0
     assert saved["u1"][1]["alertFired"] is False
 

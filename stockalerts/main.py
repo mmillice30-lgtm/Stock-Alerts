@@ -23,7 +23,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from . import alertlog, callbacks, callprefs, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle, voices, wording
+from . import alertlog, callbacks, callprefs, data, debrief, movereason, names, notify, outcomes, pricealerts, pullback, ratings, sheets, userprices, userstyle, voices, webpush, wording
 from .config import load_config
 from .strategy import Alert, evaluate
 
@@ -43,7 +43,7 @@ def check_price_alerts(cfg: dict, now, force: bool = False) -> list:
 
     hits = pricealerts.check(cfg, price, now, lambda title, text, t, p: notify.deliver_message(title, text, t, cfg, p))
     try:  # app users' own "Notify me at" prices (needs the Supabase secrets)
-        userprices.check(price, lambda topic, title, body, t: notify.send_push(title, body, t, topic=topic), now)
+        userprices.check(price, webpush.send, now)
     except Exception as e:
         log.error("app users' price notifications failed: %s", e)
     return hits
@@ -51,6 +51,10 @@ def check_price_alerts(cfg: dict, now, force: bool = False) -> list:
 
 def scan(cfg: dict, force: bool = False) -> list[Alert]:
     now = data.now_ny()
+    try:
+        webpush.prepare()
+    except Exception as e:
+        log.error("app notifications are not ready: %s", e)
     try:
         check_price_alerts(cfg, now, force)
     except Exception as e:
@@ -105,10 +109,6 @@ def scan(cfg: dict, force: bool = False) -> list[Alert]:
     return fired
 
 
-def _push_to(topic, title, body, ticker):
-    return notify.send_push(title, body, ticker, topic=topic)
-
-
 def notify_day_traders(cfg: dict, fired: list, now, force: bool = False) -> int:
     def move(ticker):
         bars = data.intraday(ticker, "5m", days=1)
@@ -116,7 +116,7 @@ def notify_day_traders(cfg: dict, fired: list, now, force: bool = False) -> int:
             return None
         return float(bars["Open"].iloc[0]), float(bars["Close"].iloc[-1])
     pct = float((cfg.get("user_alerts") or {}).get("day_move_pct", 3.0))
-    return userstyle.on_scan(fired, move, _push_to, now, pct)
+    return userstyle.on_scan(fired, move, webpush.send, now, pct)
 
 
 def loop(cfg: dict) -> None:
@@ -180,7 +180,7 @@ def send_debrief(cfg: dict) -> None:
     update_outcomes(cfg)    # so today's alerts show how they ended
     log.info("Debrief sent via %s", debrief.send(cfg, now))
     try:  # each app user's own overview, shaped by their trading style
-        userstyle.send_daily(data.daily, _push_to, now.date())
+        userstyle.send_daily(data.daily, webpush.send, now.date())
     except Exception as e:
         log.error("app users' overviews failed: %s", e)
 
@@ -233,6 +233,10 @@ def health(cfg: dict) -> bool:
         except Exception as e:
             problems.append(f"Google Sheet failed: {e}")
     problems += notify.config_problems(cfg)
+    try:
+        webpush.prepare()
+    except Exception as e:
+        problems.append(f"app users' notifications failed: {e}")
     if problems:
         print("UNHEALTHY")
         for p in problems:

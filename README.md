@@ -180,3 +180,10 @@ The app supports real accounts through Supabase (free plan). Create a project, r
 in `app/config.js`. In Supabase > Authentication > URL Configuration, set Site URL to
 the app's address. With `config.js` left empty, the app runs without accounts and
 saves everything on each device.
+
+People set everything up inside the app: name, phone number, call choices, trading style and
+notifications. They never need GitHub or another app. Notifications go straight from the app to the
+phone or computer where they tapped "Turn on notifications" (`stockalerts/webpush.py`). The scanner
+creates the key pair this needs on its first run with the `SUPABASE_URL` and `SUPABASE_SERVICE_KEY`
+secrets, and keeps it in Supabase. On an iPhone or iPad, Apple only allows this once the app is on
+the Home Screen. The secrets in this repo only set up the owner's own alerts.
