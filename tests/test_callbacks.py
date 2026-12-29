@@ -21,7 +21,7 @@ def cfg():
 
 @pytest.mark.parametrize("said, hours, minutes", [
     ("in 15 minutes", 11, 15), ("in fifteen minutes", 11, 15), ("in forty-five minutes", 11, 45),
-    ("in half an hour", 11, 30), ("in an hour", 12, 0), ("in an hour and a half", 12, 30),
+    ("in ninety minutes", 12, 30), ("in half an hour", 11, 30), ("in an hour", 12, 0), ("in an hour and a half", 12, 30),
     ("in two and a half hours", 13, 30), ("in 1 hour and 20 minutes", 12, 20),
     ("at 7:30 PM", 19, 30), ("at 7:30", 19, 30), ("at seven thirty", 19, 30), ("at seven thirty p.m.", 19, 30),
     ("around 2", 14, 0), ("at 11:45", 11, 45), ("at noon", 12, 0), ("nine oh five pm", 21, 5),
@@ -75,6 +75,43 @@ def test_person_picks_the_time(cfg, lines, minutes):
     v = cb.judge(call(*lines), cfg)
     assert v.result == "asked"
     assert v.when == START + timedelta(minutes=1 + minutes)      # the call ended a minute in
+
+
+@pytest.mark.parametrize("said, price", [
+    ("The goal is one hundred and three dollars.", "103.00"), ("goal, one oh three", "103.00"),
+    ("Get out at one hundred dollars.", "100.00"), ("around a hundred dollars", "100.00"),
+    ("Four zero four point one two.", "404.12"),        # from a real report call
+    ("three hundred ninety-six dollars and forty-two cents", "396.42"), ("three ninety six forty two", "396.42"),
+    ("seven thirty-three point six", "733.60"), ("seven hundred thirty three point six zero", "733.60"),
+    ("ninety-eight fifty", "98.50"), ("two hundred five point oh five", "205.05"),
+    ("twelve hundred thirty four dollars", "1234.00"), ("one thousand two hundred thirty-four", "1234.00"),
+    ("The goal is $103.", "103.00"), ("The goal is 1,234.50.", "1234.50"),
+])
+def test_prices_in_words_count_as_heard(said, price):
+    assert cb.says_price(said, price)
+
+
+@pytest.mark.parametrize("said, price", [
+    ("one hundred three dollars", "100.00"), ("one hundred dollars and five cents", "100.00"),
+    ("one hundred three point five", "103.00"), ("two hundred three dollars", "103.00"),
+    ("three hundred ninety six", "396.42"), ("three ninety six forty", "396.42"), ("The goal is $103.50", "103.00"),
+])
+def test_other_prices_do_not(said, price):
+    assert not cb.says_price(said, price)
+
+
+def test_an_alert_repeated_after_being_cut_off_was_heard(cfg):
+    lines = [("assistant", "Hey, quick stock-"), ("user", "What?"),
+             ("assistant", "Sure. It looks like a buy around one hundred dollars, and the goal is one hundred three dollars.")]
+    assert cb.judge(call(*lines), cfg).result == "heard"
+
+
+def test_waits_for_bland_to_finish_its_record(phone, cfg):
+    p = phone([READ])
+    p.calls[0]["completed"] = False
+    f = cb.Follower(cfg)
+    assert f.step(START + timedelta(minutes=2)) and not f.verdicts
+    assert not f.step(START + timedelta(minutes=5)) and f.verdicts["c0"].result == "heard"
 
 
 def test_offering_help_is_not_a_callback(cfg):
