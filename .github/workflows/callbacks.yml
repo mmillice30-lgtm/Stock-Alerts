@@ -32,6 +32,7 @@ jobs:
           BLAND_API_KEY: ${{ secrets.BLAND_API_KEY }}
           BLAND_FROM: ${{ secrets.BLAND_FROM }}
           ALERT_PHONE_TO: ${{ secrets.ALERT_PHONE_TO }}
+          CALL_NAME: ${{ secrets.CALL_NAME }}
         run: python -m stockalerts.main callbacks
       - name: Keep watching
         if: steps.watch.outputs.waiting == 'true'

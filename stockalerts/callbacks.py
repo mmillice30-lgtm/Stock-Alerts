@@ -430,7 +430,7 @@ class Follower:
                              click=_link(meta, "end"))
             return False
         nxt = {**meta, "n": meta["n"] + 1, "misses": 0 if asked else meta["misses"] + 1}
-        opening = "Hey, calling you back like you asked." if asked else "Hey, trying you again about an alert you missed."
+        opening = "calling you back like you asked." if asked else "trying you again about an alert you missed."
         try:
             notify.place_call(f"{opening} {up.spoken}", f"WHERE IT STANDS NOW\n{up.spoken}\n\nTHE ORIGINAL ALERT\n{meta['details']}",
                               self.cfg, meta=nxt, leave_message=False)
