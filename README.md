@@ -73,6 +73,10 @@ Bland credits. Turn off with `call: false` in `config.yaml`.
 Add your own under `call_voices`, using any voice ID from your Bland account. To hear one first,
 run the `Market scan` workflow with `test-alert` and choose the voice (this places a real call).
 
+**Slow it down.** Say "can you slow that down?" on any call. The voice slows down and your next calls stay slow until
+you say "go back to normal speed". `call_speed` in `config.yaml` sets the starting speed, and changing it beats what
+was said on a call. Bland has no speed dial, so slow means more pauses and shorter sentences.
+
 **Missed calls.** If an alert call goes unanswered, reaches voicemail or gets cut off before the prices
 are read, a notification goes out right away and the app calls back about 10 minutes later, then 30 minutes
 after that. Each callback says where the price is now and whether the trade is still alive. If the trade
