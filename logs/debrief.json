@@ -1,13 +1,13 @@
 {
- "date": "2026-12-30",
- "title": "Daily debrief: Wed Dec 30",
+ "date": "2026-12-31",
+ "title": "Daily debrief: Thu Dec 31",
  "sections": [
   {
    "heading": "Most important",
    "items": [
     {
-     "text": "Important: your list fell 1.0% on average today.",
-     "ticker": ""
+     "text": "Watch Salesforce on Monday. It fell 0.2% today to 152.59, and it looks oversold (RSI 25), so a bounce is more likely. Nothing else looks urgent.",
+     "ticker": "CRM"
     }
    ]
   },
@@ -15,28 +15,32 @@
    "heading": "What happened today",
    "items": [
     {
-     "text": "Market: S&P 500 fell 0.9%, Nasdaq 100 fell 0.8%, Dow fell 1.0%",
+     "text": "Market: S&P 500 fell 0.9%, Nasdaq 100 fell 1.1%, Dow fell 0.9%",
      "ticker": ""
     },
     {
-     "text": "TSLA rose 0.9% to 387.54",
+     "text": "TSLA rose 0.6% to 389.99",
      "ticker": "TSLA"
     },
     {
-     "text": "NVDA fell 2.5% to 136.67",
-     "ticker": "NVDA"
+     "text": "V fell 2.0% to 434.08",
+     "ticker": "V"
     },
     {
-     "text": "META fell 2.3% to 705.19",
-     "ticker": "META"
+     "text": "AVGO fell 1.7% to 386.85",
+     "ticker": "AVGO"
     },
     {
-     "text": "CRM fell 2.1% to 152.96",
-     "ticker": "CRM"
+     "text": "AMD fell 1.4% to 466.37",
+     "ticker": "AMD"
     },
     {
-     "text": "No trade alerts today",
+     "text": "1 trade alert today",
      "ticker": ""
+    },
+    {
+     "text": "META alert at 699.32: open",
+     "ticker": "META"
     }
    ]
   },
@@ -50,26 +54,18 @@
     {
      "text": "CRM looks oversold (RSI 25), so a bounce is more likely",
      "ticker": "CRM"
-    },
-    {
-     "text": "V hit a new 52-week high",
-     "ticker": "V"
-    },
-    {
-     "text": "COST closed below its 50-day average (1056.53)",
-     "ticker": "COST"
     }
    ]
   },
   {
-   "heading": "Prepare for tomorrow",
+   "heading": "Prepare for Monday",
    "items": [
     {
-     "text": "Weekly jobless claims at 6:30 AM MT, which can move the whole market",
+     "text": "The market is closed until Monday, January 4",
      "ticker": ""
     },
     {
-     "text": "Market levels: SPY above 736.98 (today's high) is a sign of strength, below 726.93 (today's low) a sign of weakness",
+     "text": "Market levels: SPY above 729.18 (today's high) is a sign of strength, below 718.71 (today's low) a sign of weakness",
      "ticker": "SPY"
     }
    ]
