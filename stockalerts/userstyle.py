@@ -7,7 +7,7 @@ Day traders ("day"): during market hours they get a push when one of their stock
 Long-term investors ("long"): no pushes during the day. One overview after the close with each
   stock's day, month and trend.
 Everyone keeps their own "Notify me at" price alerts (userprices.py), because they set those
-themselves. Push only, to each user's ntfy name. Does nothing without the Supabase secrets.
+themselves. Sent to the devices each user turned on in the app (webpush.py). Does nothing without the Supabase secrets.
 """
 import logging
 from datetime import date, datetime
@@ -38,7 +38,7 @@ def tickers(row: dict) -> list[str]:
 def fetch_users() -> list[dict]:
     url, key = env("SUPABASE_URL").rstrip("/"), env("SUPABASE_SERVICE_KEY")
     r = requests.get(f"{url}/rest/v1/user_data",
-                     params={"select": "user_id,stocks,notify_topic,style,digest_sent_on", "notify_topic": "not.is.null"},
+                     params={"select": "user_id,stocks,push_subs,style,digest_sent_on", "push_subs": "neq.[]"},
                      headers=_headers(key), timeout=30)
     r.raise_for_status()
     return r.json()
@@ -64,19 +64,19 @@ def intraday_pushes(rows: list[dict], alerts: list, get_move, today: str, move_p
 
     alerts: scanner alerts fired this scan (objects with ticker, direction, entry, stop, target).
     get_move(ticker) -> (open, last) for today, or None.
-    Returns (pushes, updates): pushes = [(topic, title, body, ticker)], updates = {user_id: stocks}.
+    Returns (pushes, updates): pushes = [(row, title, body, ticker)], updates = {user_id: stocks}.
     """
     pushes, updates, moves = [], {}, {}
     by_ticker = {a.ticker.upper(): a for a in alerts}
     for row in rows:
-        if style_of(row) != DAY or not row.get("notify_topic"):
+        if style_of(row) != DAY or not row.get("push_subs"):
             continue
-        topic, stocks, changed = row["notify_topic"], row.get("stocks") or [], False
+        stocks, changed = row.get("stocks") or [], False
         mine = set(tickers(row))
         for t in mine & set(by_ticker):
             a = by_ticker[t]
             word = "buy" if str(a.direction).lower() == "long" else "sell"
-            pushes.append((topic, f"Your stock {_label(t)}: possible {word}",
+            pushes.append((row, f"Your stock {_label(t)}: possible {word}",
                            f"Around {a.entry:.2f}. Exit if it reaches {a.stop:.2f}. Goal {a.target:.2f}.", t))
         for s in stocks:
             t = str(s.get("ticker") or "").upper()
@@ -95,7 +95,7 @@ def intraday_pushes(rows: list[dict], alerts: list, get_move, today: str, move_p
             if abs(pct) < move_pct:
                 continue
             word = "up" if pct > 0 else "down"
-            pushes.append((topic, f"{_label(t)} is {word} {abs(pct):.1f}% today",
+            pushes.append((row, f"{_label(t)} is {word} {abs(pct):.1f}% today",
                            f"Your stock {_label(t)} is at {m[1]:.2f}, {word} {abs(pct):.1f}% since the open ({m[0]:.2f}).", t))
             s["moveDay"], changed = today, True
         if changed:
@@ -151,7 +151,7 @@ def send_daily(get_daily, send_push, day: date) -> int:
         if not msg:
             continue
         try:
-            send_push(row["notify_topic"], msg[0], msg[1], "")
+            send_push(row, msg[0], msg[1], "")
             save(row["user_id"], {"digest_sent_on": day.isoformat()})
             sent += 1
         except Exception as e:

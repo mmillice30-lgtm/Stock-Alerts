@@ -2,7 +2,7 @@
 
 Needs two GitHub secrets: SUPABASE_URL and SUPABASE_SERVICE_KEY (the secret key, sb_secret_..., or the legacy service_role key,
 which can read every user's row, so it must stay a secret and never go in the app).
-Each user's notification goes to their own ntfy name (user_data.notify_topic).
+Each user's notification goes to the devices they turned on in the app (user_data.push_subs, see webpush.py).
 Without the secrets this does nothing.
 """
 import logging
@@ -30,7 +30,7 @@ def configured() -> bool:
 
 def fetch_rows() -> list[dict]:
     url, key = env("SUPABASE_URL").rstrip("/"), env("SUPABASE_SERVICE_KEY")
-    r = requests.get(f"{url}/rest/v1/user_data", params={"select": "user_id,stocks,notify_topic", "notify_topic": "not.is.null"},
+    r = requests.get(f"{url}/rest/v1/user_data", params={"select": "user_id,stocks,push_subs", "push_subs": "neq.[]"},
                      headers=_headers(key), timeout=30)
     r.raise_for_status()
     return r.json()
@@ -53,12 +53,12 @@ def crossed(stock: dict, price: float) -> bool:
 
 
 def check(get_price, send_push, now: datetime) -> int:
-    """get_price(ticker) -> float|None; send_push(topic, title, body, ticker). Returns notifications sent."""
+    """get_price(ticker) -> float|None; send_push(row, title, body, ticker). Returns notifications sent."""
     if not configured():
         return 0
     sent, cache = 0, {}
     for row in fetch_rows():
-        topic, stocks, changed = row.get("notify_topic"), row.get("stocks") or [], False
+        stocks, changed = row.get("stocks") or [], False
         for s in pending(stocks):
             t = s["ticker"].upper()
             if t not in cache:
@@ -73,7 +73,7 @@ def check(get_price, send_push, now: datetime) -> int:
             word = "below" if s.get("alertDir") == "below" else "above"
             try:
                 from .names import label
-                send_push(topic, f"{label(t)} {word} {float(s['alertPrice']):g}",
+                send_push(row, f"{label(t)} {word} {float(s['alertPrice']):g}",
                           f"{label(t)} is at {price:.2f}, {word} your {float(s['alertPrice']):g} price.", t)
             except Exception as e:
                 log.error("user price notification failed for %s: %s", t, e)

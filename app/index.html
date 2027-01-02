@@ -158,6 +158,7 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   <form class="abox" id="authform">
     <h1><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>Trade log</h1>
     <p class="note" id="authsub" style="margin:0">Log in to see stock alerts and track your trades.</p>
+    <p class="help" id="iosfirst" style="margin:0" hidden><b>On an iPhone or iPad? Do this first.</b> Tap the Share button, then <b>Add to Home Screen</b>. Open Trade log from your Home Screen and sign up there. Notifications only work that way.</p>
     <label>Email<input id="a_email" type="email" autocomplete="email" required></label>
     <div id="a_phone_l" hidden style="display:grid;gap:6px">
       <label>Phone number for alert calls<input id="a_phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 123-4567"></label>
@@ -192,9 +193,16 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   <div class="tabs" id="themeopts" role="group" aria-label="Appearance">
     <button type="button" data-theme-opt="system">Match my phone</button><button type="button" data-theme-opt="light">Light</button><button type="button" data-theme-opt="dark">Dark</button>
   </div>
+  <div id="pushrow" hidden>
+    <h3 style="margin:6px 0 4px;font-size:15px">Notifications</h3>
+    <p class="note" data-pushtext style="margin:0 0 8px"></p>
+    <button type="button" class="pri" data-push hidden>Turn on notifications</button>
+  </div>
   <div id="callrow" hidden>
     <h3 style="margin:6px 0 4px;font-size:15px">Alert calls</h3>
     <label>What should we call you on the phone?<input id="cp_name" maxlength="30" autocomplete="given-name" placeholder="Your first name"></label>
+    <label style="margin-top:8px">Your phone number<input id="x_phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 123-4567"></label>
+    <p class="err" id="x_err" role="alert"></p>
     <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin-top:8px"><input id="x_callok" type="checkbox" style="width:18px;height:18px;margin-top:2px;flex:none"><span id="x_calltext">It's OK to call me with stock alerts.</span></label>
     <details id="cp_more" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Call options</summary>
       <div style="display:grid;gap:8px;margin-top:8px">
@@ -231,15 +239,8 @@ code{background:var(--bg);border:1px solid var(--line);padding:1px 5px;border-ra
   <div id="stocklist"></div>
   <div id="notifybox" class="zone">
     <h3 style="margin:0;font-size:17px">Phone notifications</h3>
-    <p class="note" id="n_text"></p>
-    <div id="n_setup" hidden>
-      <ol class="note" style="margin:0;padding-left:20px">
-        <li>Install the free <b>ntfy</b> app (App Store or Google Play).</li>
-        <li>Tap <b>+</b> and subscribe to a long made-up name only you know, like <code>maria-stocks-48213</code>.</li>
-        <li>Type that same name here and tap Save.</li>
-      </ol>
-      <div class="two" style="margin-top:8px"><label>Your ntfy name<input id="n_topic" autocomplete="off" placeholder="maria-stocks-48213"></label><button type="button" id="n_save" style="align-self:end">Save</button></div>
-    </div>
+    <p class="note" data-pushtext></p>
+    <button type="button" class="pri" data-push style="margin-top:8px" hidden>Turn on notifications</button>
   </div>
   <div class="row" style="justify-content:flex-end"><button class="pri" id="s_done">Done</button></div>
 </form></dialog>
@@ -276,7 +277,7 @@ const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined,{
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 let db = null, alerts = [], trades = [], filter = "all", editing = null, loaded = {a:false,t:false};
-let stocks = [], notifyTopic = "", phone = "", level = "", callOk = false, callOkAt = null;
+let stocks = [], phone = "", level = "", callOk = false, callOkAt = null;
 const CALL_DEFAULTS = { name: "", voice: "casual", openings: true, analysts: true, questions: true };
 let callPrefs = { ...CALL_DEFAULTS };
 const XKEY = "tradelog.level.v1", STYKEY = "tradelog.style.v1";
@@ -331,7 +332,7 @@ fetch("../logs/names.json", {cache: "no-store"}).then(r => r.ok ? r.json() : {})
 // Save the signed-in person's stocks and trades (cloud), or keep them on this device.
 async function persist(){
   if (CLOUD && session){
-    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, notify_topic: notifyTopic || null, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, call_prefs: callPrefs, experience: level || null, style: tstyle || null, updated_at: new Date().toISOString() });
+    const { error } = await sb.from("user_data").upsert({ user_id: session.user.id, stocks, trades, phone: phone || null, call_ok: callOk, call_ok_at: callOkAt, call_prefs: callPrefs, experience: level || null, style: tstyle || null, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
   } else {
     if (!writeJSON(LKEY, trades) || !writeJSON(SKEY, stocks)) throw new Error("this browser won't store data (private mode?)");
@@ -339,9 +340,9 @@ async function persist(){
 }
 async function loadUserData(){
   if (CLOUD && session){
-    const { data, error } = await sb.from("user_data").select("stocks,trades,notify_topic,phone,call_ok,call_ok_at,call_prefs,experience,style").eq("user_id", session.user.id).maybeSingle();
+    const { data, error } = await sb.from("user_data").select("stocks,trades,push_subs,phone,call_ok,call_ok_at,call_prefs,experience,style").eq("user_id", session.user.id).maybeSingle();
     if (error){ $("status").textContent = "Couldn't load your data: " + error.message; return; }
-    stocks = data?.stocks || []; trades = data?.trades || []; notifyTopic = data?.notify_topic || ""; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; callPrefs = { ...CALL_DEFAULTS, ...(data?.call_prefs || {}) }; level = data?.experience || level; tstyle = data?.style || tstyle;
+    stocks = data?.stocks || []; trades = data?.trades || []; pushSubs = data?.push_subs || []; phone = data?.phone || ""; callOk = !!data?.call_ok; callOkAt = data?.call_ok_at || null; callPrefs = { ...CALL_DEFAULTS, ...(data?.call_prefs || {}) }; level = data?.experience || level; tstyle = data?.style || tstyle;
   } else { stocks = readJSON(SKEY); trades = readJSON(LKEY); }
   render();
 }
@@ -621,8 +622,8 @@ function drawLevel(){
 let afterLevel = null;
 function askLevel(then){
   afterLevel = then || null; drawLevel(); drawTheme(); drawStyle(); $("stylebox").style.display = CLOUD ? "grid" : "none";
-  $("callrow").hidden = !(CLOUD && session && phone);
-  $("x_callok").checked = callOk; $("x_calltext").textContent = `It's OK to call ${phone} with stock alerts.`;
+  $("callrow").hidden = $("pushrow").hidden = !(CLOUD && session);
+  $("x_callok").checked = callOk; $("x_phone").value = phone; $("x_err").textContent = ""; drawNotify();
   $("cp_name").value = callPrefs.name || ""; $("cp_voice").value = callPrefs.voice || "casual";
   for (const k of ["openings", "analysts", "questions"]) $("cp_" + k).checked = callPrefs[k] !== false;
   $("xdlg").showModal();
@@ -651,11 +652,26 @@ async function saveCallPrefs(){
   try { await persist(); } catch {}
 }
 ["cp_voice", "cp_openings", "cp_analysts", "cp_questions", "cp_name"].forEach(id => $(id).addEventListener("change", saveCallPrefs));
+const phoneOK = v => { const d = v.replace(/\D/g, "").length; return d >= 10 && d <= 15; };
+// A new number needs a new yes: the old yes was for the old number.
+async function savePhone(){
+  const v = $("x_phone").value.trim();
+  if (v === phone) return true;
+  if (!phoneOK(v)){ $("x_err").textContent = "Enter your phone number with area code."; return false; }
+  const before = [phone, callOk, callOkAt];
+  if (v.replace(/\D/g, "") !== phone.replace(/\D/g, "")){ callOk = false; callOkAt = null; $("x_callok").checked = false; }
+  phone = v;
+  try { await persist(); $("x_err").textContent = before[1] && !callOk ? "Number saved. Tick the box below if we can call it." : ""; return true; }
+  catch (err){ [phone, callOk, callOkAt] = before; $("x_callok").checked = callOk; $("x_err").textContent = "Couldn't save: " + err.message; return false; }
+}
+$("x_phone").addEventListener("change", savePhone);
 $("x_callok").addEventListener("change", async () => {
+  if ($("x_callok").checked && !phoneOK(phone)){ $("x_callok").checked = false; $("x_err").textContent = "Enter your phone number first."; return; }
   callOk = $("x_callok").checked; callOkAt = callOk ? new Date().toISOString() : null;
   try { await persist(); } catch {}
 });
 $("xdone").addEventListener("click", async () => {
+  if (!$("callrow").hidden && $("x_phone").value.trim() && !(await savePhone())) return;
   if (!$("callrow").hidden && $("cp_name").value.trim() !== (callPrefs.name || "")) await saveCallPrefs();
   if (!level || !tstyle){
     level = level || "intermediate"; tstyle = tstyle || "long";
@@ -675,22 +691,85 @@ function drawStocks(){
     : `<p class="note">No stocks yet. Add your first one above.</p>`;
   drawNotify();
 }
+// ---- Notifications from this app (web push). One tap, no other app or site. ----
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const IOS_FIRST = "Tap the Share button, then Add to Home Screen. Open Trade log from your Home Screen, log in and turn on notifications there. iPhones only allow them that way.";
+const PKEY = "tradelog.push.user";      // the account that turned notifications on here
+const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let pushOn = false, pushKey = "", pushSubs = [], pushMsg = "";
+const endpointOf = x => x && x.endpoint;
 function drawNotify(){
-  const cloud = CLOUD && session;
-  $("n_setup").hidden = !cloud;
-  $("n_topic").value = notifyTopic;
-  $("n_text").textContent = !cloud
-    ? "Price notifications need accounts, which aren't turned on in this app yet. Your Notify me at prices are saved, but no notification will be sent until accounts are on."
-    : notifyTopic
-      ? "On. When one of your stocks crosses its Notify me at price during market hours, you get a notification within a few minutes. Each price notifies once; change it to get notified again."
-      : "Set this up so your Notify me at prices can reach your phone.";
+  const cloud = CLOUD && session, blocked = canPush && Notification.permission === "denied";
+  const text = !cloud ? "Notifications need accounts, which aren't turned on in this app yet. Your Notify me at prices are saved, but nothing will be sent until accounts are on."
+    : pushMsg ? pushMsg
+    : !canPush ? (isIOS && !standalone ? IOS_FIRST : "This browser can't show notifications. Open the app in Chrome, Edge, Firefox or Safari.")
+    : blocked ? "Notifications are blocked for this app. Allow them in your phone or browser settings, then come back."
+    : pushOn ? "On for this device. You'll hear about your stocks here, and each Notify me at price notifies you once."
+    : "Get told about your stocks on this device. Your phone will ask you to allow it.";
+  document.querySelectorAll("[data-pushtext]").forEach(el => { el.textContent = text; });
+  document.querySelectorAll("[data-push]").forEach(b => { b.hidden = !cloud || !canPush || blocked; b.classList.toggle("pri", !pushOn); b.textContent = pushOn ? "Turn off notifications" : "Turn on notifications"; });
 }
-$("n_save").addEventListener("click", async () => {
-  const t = $("n_topic").value.trim();
-  if (t && !/^[A-Za-z0-9_-]{6,64}$/.test(t)){ $("s_err").textContent = "Use 6 to 64 letters, numbers, - or _ (no spaces)."; return; }
-  const before = notifyTopic; notifyTopic = t;
-  try { await persist(); $("s_err").textContent = t ? "Saved. Notifications will go to your ntfy app." : "Notifications turned off."; drawNotify(); }
-  catch (err){ notifyTopic = before; $("s_err").textContent = "Couldn't save: " + err.message; }
+async function savePush(change){
+  // Read the list again first, so turning this device on or off never drops another device.
+  const { data, error } = await sb.from("user_data").select("push_subs").eq("user_id", session.user.id).maybeSingle();
+  if (error) throw new Error(error.message);
+  const next = change(data?.push_subs || []).slice(-5);
+  const res = await sb.from("user_data").upsert({ user_id: session.user.id, push_subs: next });
+  if (res.error) throw new Error(res.error.message);
+  pushSubs = next;
+}
+async function loadPushKey(){
+  if (pushKey || !CLOUD || !session) return;
+  const { data } = await sb.from("push_public").select("public_key").eq("id", 1).maybeSingle();
+  pushKey = data?.public_key || "";
+}
+const keyBytes = k => Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function subscribePush(){
+  await loadPushKey();
+  if (!pushKey) throw new Error("they aren't ready yet. Try again in a few minutes");
+  const reg = await navigator.serviceWorker.ready, key = keyBytes(pushKey);
+  let sub = await reg.pushManager.getSubscription();
+  const old = sub?.options?.applicationServerKey;
+  if (sub && old && String(new Uint8Array(old)) !== String(key)){ await sub.unsubscribe(); sub = null; }
+  sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const j = sub.toJSON();
+  await savePush(list => list.filter(x => endpointOf(x) !== j.endpoint).concat([{ endpoint: j.endpoint, keys: j.keys }]));
+  try { localStorage.setItem(PKEY, session.user.id); } catch {}
+  pushOn = true;
+  return reg;
+}
+async function stopPush(){
+  const reg = await navigator.serviceWorker.getRegistration(), sub = await reg?.pushManager.getSubscription();
+  if (sub){ await savePush(list => list.filter(x => endpointOf(x) !== sub.endpoint)); await sub.unsubscribe(); }
+  try { localStorage.removeItem(PKEY); } catch {}
+  pushOn = false;
+}
+// On opening the app: is this device on? If its subscription expired, quietly renew it.
+async function syncPush(){
+  pushOn = false; pushMsg = "";
+  if (canPush && session){
+    try {
+      await loadPushKey();
+      const reg = await navigator.serviceWorker.getRegistration(), sub = await reg?.pushManager.getSubscription();
+      pushOn = !!sub && pushSubs.some(x => endpointOf(x) === sub.endpoint);
+      if (!pushOn && Notification.permission === "granted" && localStorage.getItem(PKEY) === session.user.id) await subscribePush();
+    } catch {}
+  }
+  drawNotify();
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-push]"); if (!b) return;
+  b.disabled = true; pushMsg = "";
+  try {
+    if (pushOn) await stopPush();
+    // Ask first: phones only show the question right after a tap.
+    else if (await Notification.requestPermission() === "granted"){
+      const reg = await subscribePush();
+      await reg.showNotification("Notifications are on", { body: "This is how you'll hear about your stocks.", icon: "icon-192.png", tag: "push-on" });
+    }
+  } catch (err){ pushMsg = "Couldn't change notifications: " + (err.message || err) + "."; }
+  b.disabled = false; drawNotify();
 });
 function openStocks(){ $("s_err").textContent = ""; drawStocks(); $("sdlg").showModal(); setTimeout(() => $("s_t").focus(), 30); }
 async function addStock(){
@@ -729,8 +808,7 @@ $("a_toggle").addEventListener("click", () => authMode(!signup));
 $("authform").addEventListener("submit", async e => {
   e.preventDefault();
   const email = $("a_email").value.trim(), password = $("a_pass").value;
-  const phoneDigits = $("a_phone").value.replace(/\D/g, "");
-  if (signup && (phoneDigits.length < 10 || phoneDigits.length > 15)){ $("a_err").textContent = "Enter your phone number with area code."; return; }
+  if (signup && !phoneOK($("a_phone").value)){ $("a_err").textContent = "Enter your phone number with area code."; return; }
   if (signup){ pendingPhone = $("a_phone").value.trim(); pendingCallOk = $("a_callok").checked; try { localStorage.setItem("tradelog.pendingPhone", pendingPhone); localStorage.setItem("tradelog.pendingCallOk", pendingCallOk ? "1" : ""); } catch {} }
   $("a_go").disabled = true; $("a_err").textContent = "";
   try {
@@ -747,7 +825,11 @@ $("a_reset").addEventListener("click", async () => {
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
   $("a_err").textContent = error ? error.message : "We sent you a link to reset your password.";
 });
-$("logout").addEventListener("click", async () => { await sb?.auth.signOut(); });
+$("logout").addEventListener("click", async () => {
+  // Someone else may use this device next, so stop sending this account's notifications here.
+  if (pushOn){ try { await stopPush(); } catch {} }
+  await sb?.auth.signOut();
+});
 
 async function onSession(s){
   if (s && !pendingPhone){ try { pendingPhone = localStorage.getItem("tradelog.pendingPhone") || ""; pendingCallOk = localStorage.getItem("tradelog.pendingCallOk") === "1"; } catch {} }
@@ -761,13 +843,13 @@ async function onSession(s){
   await loadUserData();
   if (pendingPhone && !phone){ phone = pendingPhone; callOk = pendingCallOk; callOkAt = callOk ? new Date().toISOString() : null; try { await persist(); } catch {} }
   pendingPhone = ""; pendingCallOk = false; try { localStorage.removeItem("tradelog.pendingPhone"); localStorage.removeItem("tradelog.pendingCallOk"); } catch {}
-  drawLevel(); render();
+  drawLevel(); render(); syncPush();
   if (first && (!level || !tstyle)) askLevel(() => { if (!stocks.length) openStocks(); });
   else if (first && !stocks.length) openStocks();
 }
 function loadScript(src){ return new Promise((ok, bad) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el); }); }
 async function startAuth(){
-  $("auth").hidden = false;
+  $("auth").hidden = false; $("iosfirst").hidden = !(isIOS && !standalone);
   try { await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.97.0/dist/umd/supabase.js"); }
   catch { $("a_err").textContent = "Couldn't reach the sign-in service. Check your connection and reload."; return; }
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
@@ -813,8 +895,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden){ loa
 
 // Download / install
 let deferred = null;
-const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("install").hidden = false; });
 if (isIOS && !standalone) $("install").hidden = false;
 $("install").addEventListener("click", async () => {
